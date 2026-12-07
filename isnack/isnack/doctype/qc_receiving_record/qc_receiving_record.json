@@ -31,6 +31,7 @@
   "coa_received",
   "coa_acceptable",
   "spec_sheet_matches",
+  "vehicle_inspection",
   "overall_status"
  ],
  "fields": [
@@ -188,6 +189,11 @@
    "label": "Spec Sheet Matches"
   },
   {
+   "fieldname": "vehicle_inspection",
+   "fieldtype": "Check",
+   "label": "Vehicle Inspection"
+  },
+  {
    "fieldname": "overall_status",
    "fieldtype": "Select",
    "label": "Overall Status",
@@ -198,7 +204,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-24 20:00:00.000000",
+ "modified": "2026-12-07 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Isnack",
  "name": "QC Receiving Record",

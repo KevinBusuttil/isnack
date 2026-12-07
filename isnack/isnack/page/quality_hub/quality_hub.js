@@ -59,6 +59,7 @@ isnack.quality_hub.DIALOG_RECORD_CONFIG = {
             { fieldname: "coa_received", fieldtype: "Check", label: __("COA Received") },
             { fieldname: "coa_acceptable", fieldtype: "Check", label: __("COA Acceptable") },
             { fieldname: "spec_sheet_matches", fieldtype: "Check", label: __("Spec Sheet Matches") },
+            { fieldname: "vehicle_inspection", fieldtype: "Check", label: __("Vehicle Inspection") },
             { fieldname: "cb_docs", fieldtype: "Column Break" },
             { fieldname: "overall_status", fieldtype: "Select", label: __("Overall Status"), options: "\nAccepted\nConditionally Accepted\nRejected" },
             { fieldname: "remarks", fieldtype: "Small Text", label: __("Remarks") },

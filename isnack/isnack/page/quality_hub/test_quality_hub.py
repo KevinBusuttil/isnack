@@ -67,6 +67,20 @@ class TestReceivingRecordSchema(unittest.TestCase):
 			self.assertNotIn(fieldname, self.doc["field_order"])
 		self.assertIn("arrival_temperature", self.fields)
 
+	def test_vehicle_inspection_tick_box_under_spec_sheet_matches(self):
+		field = self.fields["vehicle_inspection"]
+		self.assertEqual((field["fieldtype"], field["label"]), ("Check", "Vehicle Inspection"))
+		order = self.doc["field_order"]
+		self.assertEqual(order[order.index("spec_sheet_matches") + 1], "vehicle_inspection")
+		# the Quality Hub dialog shows it in the same place
+		with open(os.path.join(os.path.dirname(__file__), "quality_hub.js")) as fh:
+			script = fh.read()
+		start = script.index('"QC Receiving Record": {')
+		block = script[start : script.index('"QC Puffs Extruder Record": {', start)]
+		spec_sheet = '{ fieldname: "spec_sheet_matches", fieldtype: "Check", label: __("Spec Sheet Matches") },'
+		vehicle = '{ fieldname: "vehicle_inspection", fieldtype: "Check", label: __("Vehicle Inspection") },'
+		self.assertIn(f"{spec_sheet}\n            {vehicle}", block)
+
 	def test_field_order_matches_fields(self):
 		self.assertEqual(self.doc["field_order"], [f["fieldname"] for f in self.doc["fields"]])
 
