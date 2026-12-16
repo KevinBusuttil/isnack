@@ -5,7 +5,7 @@ import frappe
 from frappe.model.document import Document
 
 from isnack.isnack.doctype.qc_oven_reading.qc_oven_reading import average
-from isnack.utils import earlier_readings
+from isnack.utils import earlier_readings, waste_figures
 
 # The tables of the layout used before 2026-11, each with its label and the
 # table that takes new readings instead.
@@ -25,6 +25,9 @@ SUMMARIES = {
 
 class QCPuffsExtruderRecord(Document):
     def validate(self):
+        # a record made before 2026-12 has no Product Material Qty Wasted: one
+        # given to it would be kept out of sight
+        waste_figures.refuse_a_figure(self)
         self.close_earlier_tables()
         # a corn moisture, oven temperature or oven moisture of 0 is a reading
         # left blank
@@ -43,3 +46,6 @@ class QCPuffsExtruderRecord(Document):
 
     def before_print(self, settings=None):
         earlier_readings.leave_out_empty_summaries(self, SUMMARIES)
+        # the Product Material Qty Wasted of a record made before it came in
+        # (2026-12) is left off the form; print follows
+        waste_figures.leave_out_of_print(self)

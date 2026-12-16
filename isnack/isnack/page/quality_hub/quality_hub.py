@@ -112,21 +112,24 @@ QC_DIALOG_CONFIG = {
         "child_table_field": "puffs_readings",
         "child_doctype": "QC Puffs Extruder Reading",
         "optional_child_tables": {"puffs_oven_readings": "QC Puffs Oven Reading"},
+        "sent_since_2026_12": ("product_material_qty_wasted",),
     },
     "QC Rice Extruder Record": {
         "child_table_field": "rice_readings",
         "child_doctype": "QC Rice Extruder Reading",
         "optional_child_tables": {"rice_oven_readings": "QC Rice Oven Reading"},
+        "sent_since_2026_12": ("product_material_qty_wasted",),
     },
     "QC Frying Line Record": {
         "child_table_field": "readings",
         "child_doctype": "QC Frying Reading",
+        "sent_since_2026_12": ("product_material_qty_wasted",),
     },
     "QC Tasting Record": {
         "child_table_field": "scores",
         "child_doctype": "QC Tasting Score",
     },
-    "QC Packaging Check": {},
+    "QC Packaging Check": {"sent_since_2026_12": ("carton_boxes_qty_wasted",)},
     "QC Metal Detector Log": {
         "child_table_field": "tests",
         "child_doctype": "QC Metal Detector Test",
@@ -408,6 +411,12 @@ def _new_qc_record(doctype, payload, submit):
     # an Operator Name typed, with no Operator: a page loaded before the Operator
     # became an Employee (2026-11, isnack/utils/qc_operator.py)
     if meta.has_field("operator") and data.get("operator_name") and not data.get("operator"):
+        frappe.throw("This page is out of date. Reload it and enter the record again.")
+    # what was wasted, required in the dialogs since 2026-12 (``sent_since_2026_12``),
+    # so always sent, a 0 too: a payload without it comes from a page loaded
+    # before, which does not show it. Frappe would ask for a value the page
+    # cannot give
+    if any(fieldname not in data for fieldname in config.get("sent_since_2026_12", ())):
         frappe.throw("This page is out of date. Reload it and enter the record again.")
 
     allowed_parent_fields = {

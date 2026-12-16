@@ -101,6 +101,7 @@ isnack.quality_hub.DIALOG_RECORD_CONFIG = {
             // ── Section: Product & Outcome ───────────────────────────────────
             { fieldname: "sb_product", fieldtype: "Section Break", label: __("Product & Outcome") },
             { fieldname: "product_item", fieldtype: "Link", label: __("Product Item"), options: "Item" },
+            { fieldname: "product_material_qty_wasted", fieldtype: "Float", label: __("Product Material Qty Wasted (Kg)"), reqd: 1 },
             { fieldname: "cb_product", fieldtype: "Column Break" },
             { fieldname: "overall_status", fieldtype: "Select", label: __("Overall Status"), options: "\nPass\nFail" },
             { fieldname: "remarks", fieldtype: "Small Text", label: __("Remarks") },
@@ -150,6 +151,7 @@ isnack.quality_hub.DIALOG_RECORD_CONFIG = {
             // ── Section: Product & Outcome ───────────────────────────────────
             { fieldname: "sb_product", fieldtype: "Section Break", label: __("Product & Outcome") },
             { fieldname: "product_item", fieldtype: "Link", label: __("Product Item"), options: "Item" },
+            { fieldname: "product_material_qty_wasted", fieldtype: "Float", label: __("Product Material Qty Wasted (Kg)"), reqd: 1 },
             { fieldname: "cb_product", fieldtype: "Column Break" },
             { fieldname: "overall_status", fieldtype: "Select", label: __("Overall Status"), options: "\nPass\nFail" },
             { fieldname: "remarks", fieldtype: "Small Text", label: __("Remarks") },
@@ -182,6 +184,7 @@ isnack.quality_hub.DIALOG_RECORD_CONFIG = {
             // ── Section: Product & Outcome ───────────────────────────────────
             { fieldname: "sb_product", fieldtype: "Section Break", label: __("Product & Outcome") },
             { fieldname: "product_item", fieldtype: "Link", label: __("Product Item"), options: "Item" },
+            { fieldname: "product_material_qty_wasted", fieldtype: "Float", label: __("Product Material Qty Wasted (Kg)"), reqd: 1 },
             { fieldname: "cb_product", fieldtype: "Column Break" },
             { fieldname: "overall_status", fieldtype: "Select", label: __("Overall Status"), options: "\nPass\nFail" },
             { fieldname: "remarks", fieldtype: "Small Text", label: __("Remarks") },
@@ -264,7 +267,10 @@ isnack.quality_hub.DIALOG_RECORD_CONFIG = {
             { fieldname: "artwork_matches", fieldtype: "Check", label: __("Artwork Matches") },
             // ── Section: Usage & Outcome ─────────────────────────────────────
             { fieldname: "sb_usage", fieldtype: "Section Break", label: __("Usage & Outcome") },
-            { fieldname: "qty_wasted", fieldtype: "Float", label: __("Qty Wasted"), reqd: 1 },
+            // the film wasted, in kg (Qty Wasted until 2026-12), and the carton
+            // boxes wasted, whole boxes
+            { fieldname: "qty_wasted", fieldtype: "Float", label: __("Packing Film Qty Wasted (Kg)"), reqd: 1 },
+            { fieldname: "carton_boxes_qty_wasted", fieldtype: "Int", label: __("Carton Boxes Qty Wasted (Units)"), reqd: 1 },
             // worked out from the four checks, not entered (setup_computed_fields)
             {
                 fieldname: "overall_status",
@@ -369,7 +375,7 @@ isnack.quality_hub.PACKAGING_AND_WEIGHT = {
                     label: __("Packaging Check (QCG)"),
                     description: __("Before starting production and after each change of product: confirm the correct packaging material and label are in use, and the line has been cleared of the previous product's packaging."),
                 },
-                // Qty Wasted and Remarks, in the same section
+                // the packing film and carton boxes wasted and Remarks, in the same section
                 sb_usage: { label: "" },
             },
         },
@@ -714,6 +720,7 @@ isnack.quality_hub.QualityHub = class {
             primary_action_label: __("Save Draft"),
             primary_action: (values) => this.handle_dialog_save(dialog, doctype, false, values),
         });
+        this.keep_required_numbers(dialog);
 
         dialog.__config = config;
         // per table, its rows as the user edits them
@@ -935,6 +942,7 @@ isnack.quality_hub.QualityHub = class {
             primary_action_label: __("Save Draft"),
             primary_action: (values) => this.handle_combined_save(dialog, records, false, values),
         });
+        this.keep_required_numbers(dialog);
         dialog.__child_rows = {};
         records.forEach((record) => {
             this.child_tables(record.config).forEach((table) => {
@@ -1015,7 +1023,8 @@ isnack.quality_hub.QualityHub = class {
     /** A dialog redraws a field it has no document for as ``value || null``,
      *  so a 0 entered in it is lost: when its property changes, and when
      *  get_values reads it while it is required (a dialog redraws a required
-     *  field without a value as it reads it, and 0 counts as none there). */
+     *  field without a value as it reads it, and 0 counts as none there; see
+     *  keep_required_numbers). */
     set_dialog_df_property(dialog, fieldname, prop, value) {
         const field = dialog.get_field(fieldname);
         const kept = field.get_value ? field.get_value() : null;
@@ -1023,17 +1032,35 @@ isnack.quality_hub.QualityHub = class {
         if (kept === 0) field.set_input(0);
     }
 
+    /** Draw again, after each read of the dialog's values (a refused read
+     *  too), the number each required field held: get_values redraws a
+     *  required field as empty when what its box holds is not yet its value,
+     *  a 0 (which counts as none there) or a figure typed and saved with
+     *  Enter (Frappe saves on the keypress, before the box's change event).
+     *  A save refused for another field (no Shift, say) would otherwise lose
+     *  the waste figure and then ask for it. Wraps the dialog's own
+     *  get_values, which its Save Draft button and Enter call too. */
+    keep_required_numbers(dialog) {
+        const get_values = dialog.get_values.bind(dialog);
+        dialog.get_values = (...args) => {
+            const held = Object.values(dialog.fields_dict)
+                .filter((field) => field.df.reqd && field.get_value && field.set_input)
+                .map((field) => [field, field.get_value()])
+                .filter(([, value]) => Number.isFinite(value));
+            const values = get_values(...args);
+            held.forEach(([field, value]) => {
+                if (field.value !== value) field.set_input(value);
+            });
+            return values;
+        };
+    }
+
     /** The dialog's values, once: those its primary button already read, or
-     *  read now. A required field holding 0 is drawn again with its 0, so a
-     *  save refused with a message can be made again as it is. */
+     *  read now. A required field's number stays drawn either way
+     *  (keep_required_numbers), so a save refused with a message can be made
+     *  again as it is. */
     read_dialog_values(dialog, values) {
-        values = values || dialog.get_values();
-        if (!values) return values;
-        Object.entries(values).forEach(([fieldname, value]) => {
-            const field = dialog.fields_dict[fieldname];
-            if (value === 0 && field && field.df.reqd && field.set_input) field.set_input(0);
-        });
-        return values;
+        return values || dialog.get_values();
     }
 
     /** Save the ticked records of the Packaging and Weight form together: the

@@ -103,12 +103,15 @@ Each physical worksheet (Receiving, Puffs Extruder, Rice Extruder, Frying Line, 
 - a field taken off the record type in 2026-11 (the Packaging Check's film and reconciliation; the Weight Check's TU limits, Remarks and samples' tare; the Metal Detector Log's certificate and corrective action, and each test's sensitivity setting and remarks), given to a record not marked **Earlier Layout**: the record type refuses it however it is saved, with "This page is out of date", which an import has no page for; here the fields are named. A record from before is imported with Earlier Layout set to 1 (a hidden column, which Download Template's Select All offers);
 - a **QC Receiving Record** whose delivery is not on its Purchase Receipt, as the Quality Hub's pickers would not offer it (the receipt submitted and of the record's Supplier, the Item Code on it, the Batch No that item's on it, on its row or in its bundle or rejected bundle, as `get_batches_for_receiving` finds them): "This delivery is not on its Purchase Receipt: …"; a save does not check these;
 - a **QC Receiving Record** of a delivery (its Purchase Receipt, Item Code and Batch No, all three mandatory) that has a record already, not cancelled: an import run again, or after deliveries were recorded by hand, does not record it twice ("QCA-… already records this delivery …").
+- what was wasted (2026-12, below), last of these, after the retired fields: a figure given to a record marked **Made Before the Waste Figures**, whose form and print leave it out, which the record type refuses however it is saved (`refuse_a_figure`), saying nothing of a record made since: here the way to enter one is named ("Product Material Qty Wasted (Kg): not recorded on a record made before the waste figures came in. Leave it blank, or, for a record made since, set Made Before the Waste Figures to 0."; an update, whose blank cell keeps the figure saved, is asked to "Give it as 0" instead); and one left blank on a record not marked, named with the way to enter a record from before ("… is missing. Give it (0 for none), or, for a record made before the waste figures came in, set Made Before the Waste Figures to 1 and leave it blank."). A record made before the waste figures came in is imported with that mark set to 1 (a hidden column, as Earlier Layout is) and its figure left blank: it reads 0, as the records made before do. A new record plainly from before that gives no figure (blank, or 0) takes the mark: an amendment of a record marked, as the desk's Amend copies it, and a packaging check marked Earlier Layout (made before 2026-11). Given a figure, either is taken as a record made since. An **Update Existing Records** import sets only the cells its file fills, as Frappe does: a figure left blank keeps the one saved, so a record it unmarks (Made Before the Waste Figures set to 0) keeps the 0 it read, as given, unless the file gives its figure. An XLSX cell holding only a space reads as 0, as in any number column: Frappe reads it as a number before `check_import` sees it.
 
 An import is held to the Quality Hub's other rules only as any save is: the pickers' Work Order on the record's line and Product Item the Work Order makes are not checked on save (above), and a reading is required only where a record type requires one to submit (a Metal Detector Log's test, a Weight Check's sample). An **Update Existing Records** import gives a record's tables the rows its file gives them, as Frappe does: a file listing only a new reading leaves the record with that reading alone, so export the record and keep its rows, or add the reading in the form.
 
 **Tasting: a finished good's batch (2026-11).** A QC Tasting Record's **Batch No** is a batch of the product tasted: a Finished Goods item's (the item group, or a group under it), and, when its Work Order makes a finished good, of that one (a Work Order making another item, which no production Work Order did when this came in, leaves any finished good's batch). The form and the Quality Hub's Tasting dialog offer only those batches, not disabled, newest first, by batch, item or product name, with the product's name, and, once a Work Order making a finished good is picked, only that one's (`finished_good_batches` in `qc_tasting_record.py`, a Link query; none for a user who may not create or change a tasting; picking one still needs Batch read or select, which Frappe checks on the Link, and which every quality user in production has through Item Manager). The note under them says which: "Batches of the item Work Order <name> makes" once the form or the dialog has read what it makes (`finished_good_made`, read when the Work Order is picked and when a saved record opens), else "Batches of finished goods". Picking or changing the Work Order takes off a batch of another product than the finished good it makes, with an alert (`tasting_work_order_changed` in `quality_hub_lines.js`, for the form and the dialog). The record refuses on save, however it is saved (the Quality Hub, the desk, an import, the API: `require_finished_good_batch`), a batch there is not (Frappe does not check a Link that fields are fetched from, and Item Code is fetched from the batch), another item group's batch, naming the item and its group, and a batch of another product than the finished good its Work Order makes. A record keeps the batch it already has, or the record it amends had, as it is stored (Frappe gives a batch there is its own spelling before `validate`, so a value spelled otherwise names none and is refused as one), and, while its Work Order stays, the Work Order's item is not checked; a deleted record comes back as a new one, so a restored record that amends none and whose batch is not (or no longer) a finished good's is refused it (a restored amendment keeps the batch of the record it amends). Production held no tasting records when this came in.
 
 **Packaging and weight checks entered together (2026-11).** The Quality Hub's **Packaging and Weight Checks** tab has one form for both checks: the Record Details they share are entered once, and one save creates the QC Packaging Check and the QC Weight Check together, or neither. Either can be unticked to record the other on its own. The tab lists them in one list too, with a **Check** column, where it had a pill for each. The two doctypes are unchanged, each still one paper sheet (QCG-007, QCI-009); see [Per-Tab Components](#per-tab-components).
+
+**What was wasted (2026-12).** The QC Packaging Check (QCG) records the packaging wasted in two figures, both mandatory: its **Qty Wasted** reads **Packing Film Qty Wasted (Kg)** (relabelled, not renamed: the column stays `qty_wasted`, so the checks made before keep their figure under the new name, and the earlier layout's reconciliation still takes it), and the new **Carton Boxes Qty Wasted (Units)** (`carton_boxes_qty_wasted`, an Int: whole boxes) follows it. The Puffs Extruder (QCB), Rice Extruder (QCC) and Frying Line (QCD) records have a mandatory **Product Material Qty Wasted (Kg)** (`product_material_qty_wasted`, a Float): on the form under the Product Name, which follows the Product Item, and on the Quality Hub's dialog, which has no Product Name, right under the Product Item. A 0 is an answer. The new figures (Carton Boxes, Product Material) are `reqd` on the doctypes, as the film's already was, so the desk forms, the Quality Hub's dialogs and a Data Import all ask for them. The records made before have none, and read the 0 Frappe gives a new number column, which would read as nothing wasted: the patch `isnack.patches.v1_0.qc_waste_figures_made_before` marks every record whose figure reads 0, which on the migrate that brings the figures in is every record, drafts too (`before_waste_figures`, hidden; `isnack/utils/waste_figures.py`), and their form leaves the new figure out (`depends_on: eval:!doc.before_waste_figures`), as does their print (`before_print`, as print ignores `depends_on`). The Packing Film figure, which the checks made before recorded, stays. Amend carries the mark and the figure; Duplicate carries neither (both `no_copy`): a duplicate is a record made since, and asks for its own figure, where it would take the 0 of a record made before as given. A figure given to a record made before (a Report view or Bulk Edit of a draft, an API call) is refused on save (`refuse_a_figure`), as its form and print would leave it out. So a draft saved before the migrate, marked too, is finished without the figure: to record one on it, duplicate it and delete the draft. The patch marks a record deleted before in its Deleted Document too, and gives it the 0 of its figure, so a restore brings it back as it was. It runs once, as patches do: run again (`run-patch --force`), it would mark the records made since that gave a 0. A form loaded before the migrate sends neither the mark nor the figure, and its save is refused for the figure until it is reloaded, so nothing keeps the mark on save. A report (Report view, an export) shows the column as it is: 0 on a record made before. To leave those out of a total or an average, filter on Made Before the Waste Figures = No: it is hidden, but Report view offers it in its filters, and an export's Select All includes it. A Quality Hub page loaded before the change does not show them, so `_new_qc_record` refuses what it sends without them with "This page is out of date. Reload it and enter the record again." (`sent_since_2026_12` in `QC_DIALOG_CONFIG`), where Frappe would ask for a field the page cannot show. No waste figure may be negative: the Packing Film and Carton Boxes figures, and the Product Material figure of the three records, are `non_negative`, which Frappe checks on every save (desk, Hub, Data Import).
 
 The Quality Hub and Quality Explorer pages set no roles of their own (`"roles": []` in their page JSON), so any desk user can open them; what a user sees and may do there follows the QC record types' permissions. The **Quality Controller**, **Quality Manager**, and **System Manager** roles record and review QC records, and **Production Manager** has read-only visibility into all of them (see [Section 7](#7-rbac--permissions)).
 
@@ -245,6 +248,7 @@ A delivery is inspected before any line or Work Order touches it, so QCA has no 
 |---|---|---|---|
 | `product_item` | Link → Item | Product Item | the item the Work Order makes, filled in when it is picked; Finished Goods items without one (2026-11, a query in `quality_hub_lines.js`; `link_filters` item group Finished Goods until then) |
 | `product_name` | Data | Product Name | `fetch_from: product_item.item_name`, `read_only: 1` |
+| `product_material_qty_wasted` | Float | Product Material Qty Wasted (Kg) | `reqd: 1`, `non_negative: 1`, `no_copy: 1` (2026-12): a 0 is an answer, a negative is refused, a Duplicate asks for its own; `depends_on: eval:!doc.before_waste_figures`: not shown or printed on a record made before, which reads 0 and refuses a figure |
 | `puffs_readings` | Table → QC Puffs Extruder Reading | Readings | Child table (since 2026-11) |
 | `avg_moisture_corn_content` | Float | Avg Moisture Corn Content (%) | `read_only: 1` — auto-calculated; shown (and printed) when there are readings |
 | `oven_readings_section` | Section Break | Oven / Slurry Readings | — (Oven Readings until 2026-11) |
@@ -262,6 +266,7 @@ A delivery is inspected before any line or Work Order touches it, so QCA has no 
 | `avg_oven_moisture` | Float | Avg Oven Moisture (%) (Earlier Layout) | `read_only: 1` — auto-calculated from `oven_readings` |
 | `result_section` | Section Break | — | — |
 | `overall_status` | Select | Overall Status | options: (blank) / Pass / Fail |
+| `before_waste_figures` | Check | Made Before the Waste Figures | `hidden`, `read_only`, `no_copy`, `print_hide` — set by the patch `qc_waste_figures_made_before` on every record made before 2026-12 (drafts too), which has no Product Material Qty Wasted: its form and print leave it out; Amend carries it |
 
 The averages and the out-of-range count of the earlier layout are kept with its rows, in the Earlier Readings section. No out-of-range rule is set for the new readings yet. The standard print does not evaluate `depends_on`, so `before_print` leaves out the summary fields of a table without rows, as the form does (an earlier record still prints an Out of Range Count of 0).
 
@@ -276,6 +281,7 @@ The averages and the out-of-range count of the earlier layout are kept with its 
 |---|---|---|---|
 | `product_item` | Link → Item | Product Item | the item the Work Order makes, filled in when it is picked; Finished Goods items without one (2026-11, a query in `quality_hub_lines.js`; `link_filters` item group Finished Goods until then) |
 | `product_name` | Data | Product Name | `fetch_from: product_item.item_name`, `read_only: 1` |
+| `product_material_qty_wasted` | Float | Product Material Qty Wasted (Kg) | `reqd: 1`, `non_negative: 1`, `no_copy: 1` (2026-12): a 0 is an answer, a negative is refused, a Duplicate asks for its own; `depends_on: eval:!doc.before_waste_figures`: not shown or printed on a record made before, which reads 0 and refuses a figure |
 | `rice_readings` | Table → QC Rice Extruder Reading | Readings | Child table (since 2026-11) |
 | `avg_moisture_corn_content` | Float | Avg Moisture Rice Content (%) | `read_only: 1` — auto-calculated; shown (and printed) when there are readings (Avg Moisture Corn Content (%) until 2026-11) |
 | `oven_readings_section` | Section Break | Oven / Slurry Readings | — |
@@ -285,6 +291,7 @@ The averages and the out-of-range count of the earlier layout are kept with its 
 | `earlier_readings_section` … `avg_oven_moisture` | | | the Earlier Readings section, as QCB's |
 | `result_section` | Section Break | — | — |
 | `overall_status` | Select | Overall Status | options: (blank) / Pass / Fail |
+| `before_waste_figures` | Check | Made Before the Waste Figures | `hidden`, `read_only`, `no_copy`, `print_hide` — set by the patch `qc_waste_figures_made_before` on every record made before 2026-12 (drafts too), which has no Product Material Qty Wasted: its form and print leave it out; Amend carries it |
 
 ---
 
@@ -297,11 +304,13 @@ The averages and the out-of-range count of the earlier layout are kept with its 
 |---|---|---|---|
 | `product_item` | Link → Item | Product Item | the item the Work Order makes, filled in when it is picked; Finished Goods items without one (2026-11, a query in `quality_hub_lines.js`; `link_filters` item group Finished Goods until then) |
 | `product_name` | Data | Product Name | `fetch_from: product_item.item_name`, `read_only: 1` |
+| `product_material_qty_wasted` | Float | Product Material Qty Wasted (Kg) | `reqd: 1`, `non_negative: 1`, `no_copy: 1` (2026-12): a 0 is an answer, a negative is refused, a Duplicate asks for its own; `depends_on: eval:!doc.before_waste_figures`: not shown or printed on a record made before, which reads 0 and refuses a figure |
 | `readings` | Table → QC Frying Reading | Readings | Child table |
 | `avg_oil_temperature` | Float | Avg Oil Temperature (°C) | `read_only: 1` — auto-calculated; a reading left blank (saved as 0) is left out |
 | `avg_product_moisture` | Float | Avg Moisture Content (%) | `read_only: 1` — auto-calculated; a reading left blank (saved as 0) is left out (was "Avg Product Moisture (%)") |
 | `out_of_range_count` | Int | Out of Range Count | `read_only: 1` — placeholder for future spec-based logic |
 | `overall_status` | Select | Overall Status | options: (blank) / Pass / Fail |
+| `before_waste_figures` | Check | Made Before the Waste Figures | `hidden`, `read_only`, `no_copy`, `print_hide` — set by the patch `qc_waste_figures_made_before` on every record made before 2026-12 (drafts too), which has no Product Material Qty Wasted: its form and print leave it out; Amend carries it |
 
 ---
 
@@ -345,7 +354,7 @@ The averages and the out-of-range count of the earlier layout are kept with its 
 ### QCG — QC Packaging Check
 
 **Naming:** `QCG-.YYYY.-.#####`  
-**Purpose:** Checks print quality, seal integrity, the packet label (best before, batch reference) and artwork, and records the packaging wasted. Until 2026-11 it also recorded the film and accounted for the film material (issued vs used/wasted/returned); the checks made before keep those, in an Earlier Layout section.
+**Purpose:** Checks print quality, seal integrity, the packet label (best before, batch reference) and artwork, and records the packaging wasted: the packing film and the carton boxes. Until 2026-11 it also recorded the film and accounted for the film material (issued vs used/wasted/returned); the checks made before keep those, in an Earlier Layout section.
 
 | Fieldname | Fieldtype | Label | Notes |
 |---|---|---|---|
@@ -353,7 +362,8 @@ The averages and the out-of-range count of the earlier layout are kept with its 
 | `seal_integrity_ok` | Check | Seal Integrity OK | — |
 | `label_correct` | Check | Packet Label Correct (Best Before / Batch Ref) | — |
 | `artwork_matches` | Check | Artwork Matches | — |
-| `qty_wasted` | Float | Qty Wasted | `reqd: 1` (a check made before keeps the 0 Frappe saved for a blank) |
+| `qty_wasted` | Float | Packing Film Qty Wasted (Kg) | `reqd: 1` (a check made before keeps the 0 Frappe saved for a blank) · Qty Wasted until 2026-12, when it was relabelled, not renamed (the column stays `qty_wasted`), and became `non_negative: 1` (no check made before has a negative) |
+| `carton_boxes_qty_wasted` | Int | Carton Boxes Qty Wasted (Units) | `reqd: 1`, `non_negative: 1`, `no_copy: 1` (2026-12): whole boxes; a 0 is an answer, a negative is refused, a Duplicate asks for its own; `depends_on: eval:!doc.before_waste_figures`: not shown or printed on a check made before, which reads 0 and refuses a figure |
 | `overall_status` | Select | Overall Status | options: (blank) / Pass / Fail · `read_only: 1`, `no_copy: 1`, `print_hide_if_no_value: 1`, `depends_on: eval:!doc.earlier_layout` (2026-11) — worked out on save on a check made since: Pass when the four checks above are all ticked, otherwise Fail; none on a check made before |
 | `earlier_layout_section` | Section Break | Earlier Layout | shown only on a check made before 2026-11 (`earlier_layout`) |
 | `film_type` | Data | Film Type | `no_copy: 1`; earlier layout |
@@ -364,6 +374,7 @@ The averages and the out-of-range count of the earlier layout are kept with its 
 | `variance` | Float | Variance | `read_only: 1`, `no_copy: 1` — auto-calculated on a check made before: `issued − used − wasted − returned`; 0 on one made since |
 | `variance_acceptable` | Check | Variance Acceptable | `read_only: 1`, `no_copy: 1` — auto-set on a check made before: `1` if `abs(variance) ≤ 0.5`; 0 on one made since |
 | `earlier_layout` | Check | Earlier Layout | `hidden`, `read_only`, `no_copy`, `print_hide` — set by the patch `qc_packaging_check_earlier_layout` on the checks made before 2026-11 that keep the earlier layout (submitted or cancelled, or a draft holding film or reconciliation); Amend carries it, and `validate` never lets it go |
+| `before_waste_figures` | Check | Made Before the Waste Figures | `hidden`, `read_only`, `no_copy`, `print_hide` — set by the patch `qc_waste_figures_made_before` on every check made before 2026-12 (drafts too, and those marked Earlier Layout), which has no Carton Boxes Qty Wasted: its form and print leave it out, and keep the Packing Film Qty Wasted; Amend carries it |
 
 ---
 
@@ -728,6 +739,9 @@ No calculation. The arrival temperature is recorded as read; the acceptable rang
 
 ```
 validate():
+    waste_figures.refuse_a_figure()   # on a record made before 2026-12
+                                      # (before_waste_figures): a Product Material
+                                      # Qty Wasted given to it is refused
     close_earlier_tables()
     # zero_is_blank: Frappe saves a blank Float as 0, and none of these is ever 0
     avg_moisture_corn_content = average(puffs_readings, "moisture_corn_content", zero_is_blank)
@@ -743,6 +757,9 @@ close_earlier_tables():       # earlier_readings.close_tables
 before_print():               # earlier_readings.leave_out_empty_summaries
     # the standard print ignores depends_on: blank the summary fields of a
     # table without rows, in memory only
+    waste_figures.leave_out_of_print()   # on a record made before 2026-12
+                                         # (before_waste_figures): blank the
+                                         # Product Material Qty Wasted, as the form
 
 earlier_readings.set_averages(doc):
     avg_moisture = average(readings, "moisture_content")
@@ -767,11 +784,17 @@ As QCB, on `rice_readings` and `rice_oven_readings` (`avg_rice_oven_moisture`); 
 
 ```
 validate():
+    waste_figures.refuse_a_figure()   # on a record made before 2026-12: a Product
+                                      # Material Qty Wasted given to it is refused
     # zero_is_blank: Frappe saves a blank Float as 0, and neither is ever 0
     # (as on QCB / QCC, with the same average() from qc_oven_reading)
     avg_oil_temperature  = average(readings, "oil_temperature", zero_is_blank)
     avg_product_moisture = average(readings, "product_moisture", zero_is_blank)
     out_of_range_count   = 0   # placeholder — spec-based logic to be added
+
+before_print():
+    waste_figures.leave_out_of_print()   # on a record made before 2026-12: blank
+                                         # the Product Material Qty Wasted, as the form
 ```
 
 **Since 2026-11** a reading left blank (saved as 0) is left out of both averages, as on QCB and QCC. Until then the record counted it once the blank had been saved (a desk save, then Submit, for one), which pulled the averages down. The patch `isnack.patches.v1_0.recompute_qc_frying_averages` worked the averages of every record but the cancelled ones out again from its stored readings; it writes only a record whose averages change (`db_set`, `update_modified=False`) and leaves an Info comment on it saying what changed.
@@ -825,6 +848,9 @@ validate():
 
 ```
 validate():
+    waste_figures.refuse_a_figure()     # on a check made before 2026-12
+                                        # (before_waste_figures): a Carton Boxes
+                                        # Qty Wasted given to it is refused
     keep_earlier_layout()               # a form loaded before the migrate sends no mark:
                                         # keep the saved check's, or the amended one's
     if not earlier_layout:              # a check made since 2026-11: no reconciliation
@@ -847,6 +873,9 @@ validate():
 before_print():
     if not earlier_layout:              # print ignores depends_on
         blank EARLIER_FIELDS            # film, reconciliation, variance (in memory)
+    waste_figures.leave_out_of_print()  # on a check made before 2026-12
+                                        # (before_waste_figures): blank the
+                                        # Carton Boxes Qty Wasted, as the form
 ```
 
 The checks made before 2026-11 that keep the earlier layout (`earlier_layout`, set by the patch `isnack.patches.v1_0.qc_packaging_check_earlier_layout`: every submitted or cancelled check, and each draft holding film or reconciliation, `belongs_to_earlier_layout`) keep their film, their reconciliation and the variance result worked out from it, in the Earlier Layout section; those can be corrected on a draft or an amendment. The patch marks a check deleted before in its Deleted Document too, so a restore brings it back as it was. A check made since records neither: its variance is 0 and a value in a retired field is refused (a form loaded before the change). Its result is its Overall Status (2026-11), worked out from the four checks, which the Quality Hub lists and the Quality Explorer (`_result` in `quality_explorer.py`) show; the desk form's script (`qc_packaging_check.js`) sets it as the checks are ticked, and the save works it out again. Until the migrate adds the mark, every check is treated as one made before.
@@ -1199,6 +1228,7 @@ Each New dialog, the Packaging and Weight form included, sets up its **Operator*
 **Process (`process`)**
 - Sub-nav pills: Puffs Extruder (QCB) · Rice Extruder (QCC) · Frying Line (QCD)
 - The New Record dialog for QCB and QCC has two row editors, each in its own section: **Readings** (at least one row) and **Oven / Slurry Readings** (optional; the same columns on both since 2026-11, when QCB's **Oven Readings** took the slurry's). A dialog config lists extra tables under `extra_child_tables`; `create_qc_record` takes them through `optional_child_tables` in `QC_DIALOG_CONFIG`. QCB's are `puffs_readings` and `puffs_oven_readings`; QCC's are `rice_readings` and `rice_oven_readings`. QCC's Readings record **Moisture Rice Content (%)**, QCB's **Moisture Corn Content (%)**
+- The New Record dialog of QCB, QCC and QCD asks for the **Product Material Qty Wasted (Kg)** right under the Product Item, in the Product & Outcome section (the form, which shows the Product Name, has it under that; required, 2026-12; a 0 saves; the figure stays in its box when a save is refused for another field, also when it was typed and saved with Enter, as `keep_required_numbers` draws it again; a negative is refused on save)
 - Filter bar: date · work_order · factory_line · docstatus · Filter button · New Record button
 - Single panel with record list datatable
 - Active sub-nav pill updates `active_process_sub` and re-loads records
@@ -1214,11 +1244,11 @@ Each New dialog, the Packaging and Weight form included, sets up its **Operator*
 - **New Packaging and Weight Check** (since 2026-11; it replaced the New Record button, which opened the active pill's dialog) opens one form for both records (`PACKAGING_AND_WEIGHT` in `quality_hub.js`, `open_packaging_and_weight`). The two records stay two doctypes, one per paper sheet; only the entry is merged:
   - Two ticks at the top, **Packaging Check (QCG)** and **Weight Check (QCI)**, both ticked. Unticking one hides its sections and stops asking for its required fields (a dialog asks for a required field even hidden), so the form also records either check on its own. One of the two stays ticked; a record type the user may not create is unticked and cannot be ticked.
   - The Record Details once (the first section of both dialogs below, the same fields: a test pins it), written to both records.
-  - Then each record's own fields, taken from its dialog config, under the headings **Packaging Check (QCG)** (with the QCG-007 instruction; Qty Wasted and Remarks in the same section) and **Weight Check (QCI)**, then the Samples editor. The packaging Remarks go to the packaging check only: the weight check's record-level Remarks is retired.
+  - Then each record's own fields, taken from its dialog config, under the headings **Packaging Check (QCG)** (with the QCG-007 instruction; the Packing Film and Carton Boxes Qty Wasted and Remarks in the same section) and **Weight Check (QCI)**, then the Samples editor. The packaging Remarks go to the packaging check only: the weight check's record-level Remarks is retired.
   - Until 2026-11, picking the Work Order filled the weight check's Item Code with the Work Order's product (`get_work_order_product`, since removed) and Batch No offered that item's batches; the weight check names neither since.
   - **Save Draft** and **Save & Submit** call `create_qc_records(details, records, submit)`: each record is built as `create_qc_record` builds it (`_new_qc_record`), all are inserted before any is submitted, and a failure keeps none (the request rolls back, and so does the `create_qc_records` savepoint). The alert names both records; a Check filter that would hide a saved check is cleared (the Date, Work Order and Status filters stay, and can still hide them).
-  - A dialog draws a field it has no document for as `value || null`, which loses a 0, and Frappe redraws a required field holding 0 as it reads the dialog. So a dialog's values are read once (on Save Draft, those its button already read), a required 0 is drawn again after the read (`read_dialog_values`), and the tick keeps a 0 when it changes a field's `reqd` (`set_dialog_df_property`): a Qty Wasted of 0 saves.
-- The Packaging Check dialog: the four checks (**Packet Label Correct (Best Before / Batch Ref)** among them), a mandatory **Qty Wasted** and a read-only **Overall Status** (2026-11): Pass when the four are all ticked, otherwise Fail, shown as they are ticked (a parent field with `compute` and `compute_from`, set up by `setup_computed_fields`) and not sent, as the check works it out on save; no film or reconciliation since 2026-11. A page loaded before that change still sends them: the check refuses them with "This page is out of date" (`QCPackagingCheck.validate`)
+  - A dialog draws a field it has no document for as `value || null`, which loses a 0, and Frappe redraws a required field whose value is none yet as it reads the dialog: one holding 0, or a figure typed and saved with Enter (Frappe saves on the keypress, before the box's change event gives the field its value). So a dialog's values are read once (on Save Draft, those its button already read: `read_dialog_values`), the number each required field held is drawn again after every read, a refused one too (`keep_required_numbers`, which wraps the dialog's `get_values` in both New dialogs), and the tick keeps a 0 when it changes a field's `reqd` (`set_dialog_df_property`): a Packing Film or Carton Boxes Qty Wasted, 0 or not, stays in its box and saves when a save refused for another field (no Shift, say) is made again.
+- The Packaging Check dialog: the four checks (**Packet Label Correct (Best Before / Batch Ref)** among them), a mandatory **Packing Film Qty Wasted (Kg)** (Qty Wasted until 2026-12) and **Carton Boxes Qty Wasted (Units)** (an Int, 2026-12), and a read-only **Overall Status** (2026-11): Pass when the four are all ticked, otherwise Fail, shown as they are ticked (a parent field with `compute` and `compute_from`, set up by `setup_computed_fields`) and not sent, as the check works it out on save; no film or reconciliation since 2026-11. A page loaded before that change still sends them: the check refuses them with "This page is out of date" (`QCPackagingCheck.validate`)
 - The Weight Check dialog: Record Details, Product (the Nominal Weight, required; Item Code and Batch No until 2026-11; Product & Limits until the TU limits came off, 2026-11) and the Samples editor (Sample No, Gross Weight, Status, Remarks); no Outcome section. Sample No, Gross Weight and Status are required columns (`reqd` on a child field: the header is marked and Save names the rows without one, `missing_child_values`), and Sample No and Gross Weight must be more than 0 (`positive`: Save names the rows, `not_positive_child_values`, numbered as the editor shows them; Sample No's input starts at 1). A save needs a sample, Save Draft as well as Save & Submit (`min_rows: 1`). A page loaded before the change still sends the TU limits, Remarks or tares: the check refuses them with "This page is out of date" (`QCWeightCheck.validate`)
 - The two dialogs above are no longer opened from the tab: the combined form is built from them
 - Filter bar: date · work_order · check · docstatus · Filter button · New Packaging and Weight Check button
@@ -1370,8 +1400,10 @@ isnack/
 │   ├── earlier_layout.py                     ← QCG/QCH/QCI earlier layout: the mark, kept; the patches' marking; grid columns forgotten
 │   ├── earlier_readings.py                   ← QCB/QCC earlier tables: no new rows, print, averages
 │   ├── qc_import.py                          ← in a Data Import, what the file must give: check_import
+│   ├── waste_figures.py                      ← what was wasted (2026-12): the records made before marked (before_waste_figures), their print, a figure given to them refused
 │   ├── qc_operator.py                        ← the Operator: search and name without Employee permission; check_operator
 │   ├── test_qc_import.py
+│   ├── test_waste_figures.py
 │   ├── test_qc_operator.py
 │   └── test_earlier_readings.py
 │

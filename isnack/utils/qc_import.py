@@ -22,6 +22,14 @@ wrong without a word:
 - a tasting row's Overall (stars, before 2026-11), on a record made since: the
   result comes from the five scores, so a sheet giving only the overall would
   read as a Fail;
+- what was wasted (2026-12: the Packaging Check's Carton Boxes Qty Wasted, the
+  extruder and frying records' Product Material Qty Wasted) given to a record
+  marked Made Before the Waste Figures, whose form and print leave it out: the
+  record type refuses it however it is saved, saying nothing of a record made
+  since: here the way to enter one is named; and one left blank on a record
+  not marked, which Frappe asks for without saying how a record from before is
+  entered (marked, its figure left blank: it reads 0, as on the records made
+  before);
 - a QC Receiving Record of a delivery (Purchase Receipt, Item Code, Batch No)
   that has one already: an import run again, or after deliveries were
   recorded by hand, would record it twice; and one whose Supplier, Item Code
@@ -40,12 +48,12 @@ import re
 
 import frappe
 from frappe import _
-from frappe.utils import cint, cstr, escape_html, now_datetime
+from frappe.utils import cint, cstr, escape_html, flt, now_datetime
 
 from isnack.isnack.doctype.qc_metal_detector_log import qc_metal_detector_log
 from isnack.isnack.doctype.qc_packaging_check import qc_packaging_check
 from isnack.isnack.doctype.qc_weight_check import qc_weight_check
-from isnack.utils import earlier_layout
+from isnack.utils import earlier_layout, waste_figures
 
 # frappe.utils.nowtime(), which an import gives a new row's Time it is not
 # given, when it reads the file: a time of this form, to the millionth of a
@@ -67,15 +75,16 @@ def check_import(doc, method=None):
     # keeps may hold the time it was saved at, so only a new row's is the import's)
     check_times(doc, doc.get_all_children(), new=new)
     check_ratings(doc, [doc, *doc.get_all_children()])
-    if doc.get("amended_from"):
-        # an amendment keeps the layout of the record it amends (earlier_layout)
-        return
-    refuse_retired_values(doc)
-    if new and doc.doctype == "QC Tasting Record":
-        refuse_the_overall_stars(doc)
-    if new and doc.doctype == "QC Receiving Record":
-        refuse_a_delivery_not_on_its_receipt(doc)
-        refuse_a_second_record(doc)
+    # an amendment keeps the layout of the record it amends (earlier_layout)
+    if not doc.get("amended_from"):
+        refuse_retired_values(doc)
+        if new and doc.doctype == "QC Tasting Record":
+            refuse_the_overall_stars(doc)
+        if new and doc.doctype == "QC Receiving Record":
+            refuse_a_delivery_not_on_its_receipt(doc)
+            refuse_a_second_record(doc)
+    # last of these, after the retired fields; an amendment's too
+    check_waste_figures(doc, new=new)
 
 
 def check_times(doc, rows, new=True):
@@ -206,6 +215,65 @@ def refuse_retired_values(doc):
                 ", ".join(given), _(doc.meta.get_label("earlier_layout"))
             ),
             title=_("Not Recorded Since 2026-11"),
+        )
+
+
+def check_waste_figures(doc, new=True):
+    """What was wasted (2026-12), as a file gives it. A record marked Made
+    Before the Waste Figures has none: the record type refuses a figure given
+    to it however it is saved (``waste_figures.refuse_a_figure``), saying
+    nothing of a record made since, so here it is named with the way to enter
+    one; left blank, it reads 0, as the records made before do, where Frappe
+    would ask for it. A new record plainly from before that gives none (blank,
+    or 0) takes the mark: an amendment of a record marked, as the desk's Amend
+    copies it, and a packaging check of the earlier layout (made before
+    2026-11). Given a figure, either is taken as a record made since. On a
+    record not marked, a blank figure is named with the way to enter a record
+    from before.
+
+    An update (Update Existing Records) sets only the cells its file fills, as
+    Frappe does: a blank cell keeps the figure saved. A record it marks gives
+    its figure as 0; one it unmarks keeps the figure it had, the 0 of a record
+    made before too, unless the file gives one."""
+    figure = waste_figures.FIGURES.get(doc.doctype)
+    if not figure or not doc.meta.has_field(waste_figures.MARK):
+        return
+    label = _(doc.meta.get_label(figure))
+    mark = _(doc.meta.get_label(waste_figures.MARK))
+    if (
+        new
+        and not waste_figures.made_before(doc)
+        and not flt(doc.get(figure))
+        and (
+            # a packaging check of the layout before 2026-11
+            cint(doc.get("earlier_layout"))
+            # an amendment of a record marked
+            or (doc.get("amended_from") and cint(frappe.db.get_value(doc.doctype, doc.amended_from, waste_figures.MARK)))
+        )
+    ):
+        doc.set(waste_figures.MARK, 1)
+    if waste_figures.made_before(doc):
+        if flt(doc.get(figure)):
+            frappe.throw(
+                (
+                    _(
+                        "{0}: not recorded on a record made before the waste figures came in. Leave it blank, or, for a record made since, set {1} to 0."
+                    )
+                    if new
+                    # an update's blank cell keeps the figure saved
+                    else _(
+                        "{0}: not recorded on a record made before the waste figures came in. Give it as 0 (a blank cell keeps the figure saved), or, for a record made since, set {1} to 0."
+                    )
+                ).format(label, mark),
+                title=_("Not Recorded Before the Waste Figures"),
+            )
+        doc.set(figure, 0)
+    elif doc.get(figure) is None or not cstr(doc.get(figure)).strip():
+        frappe.throw(
+            _(
+                "{0} is missing. Give it (0 for none), or, for a record made before the waste figures came in, set {1} to 1 and leave it blank."
+            ).format(label, mark),
+            title=_("Missing Value"),
         )
 
 

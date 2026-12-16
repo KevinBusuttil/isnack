@@ -15,7 +15,7 @@ from unittest.mock import call, patch
 import frappe
 
 from isnack.isnack.page.quality_hub.quality_hub import QC_DOCTYPES
-from isnack.utils import qc_import
+from isnack.utils import qc_import, waste_figures
 from isnack.utils.qc_import import check_import
 
 APP_DIR = os.path.join(os.path.dirname(__file__), "..")
@@ -46,10 +46,14 @@ class _Row(frappe._dict):
 
 class _Doc(frappe._dict):
     """A QC record as the importer makes it: new (inserting), or one it updates
-    (``new=False``: its rows saved, but those named in ``added``)."""
+    (``new=False``: its rows saved, but those named in ``added``). What it
+    records of what was wasted (2026-12) is given, 0, unless a test gives it
+    (None: left blank)."""
 
     def __init__(self, doctype, new=True, added=(), flags=None, **values):
         super().__init__(doctype=doctype, name="QCX-2026-00009")
+        if doctype in waste_figures.FIGURES:
+            values = {waste_figures.FIGURES[doctype]: 0, **values}
         self.meta = _Meta(doctype)
         self.flags = frappe._dict(flags or {})
         if new:
@@ -69,6 +73,9 @@ class _Doc(frappe._dict):
 
     def is_new(self):
         return bool(self.flags.in_insert)
+
+    def set(self, fieldname, value):
+        self[fieldname] = value
 
     def get_all_children(self):
         return [row for f in self.meta.fields if f.fieldtype == "Table" for row in self.get(f.fieldname) or []]
@@ -222,6 +229,8 @@ class TestTheOverallStars(unittest.TestCase):
 
     def test_none_given_or_a_record_kept(self):
         with _importing():
+            # an amendment keeps the stars the record it amends recorded
+            check_import(_Doc("QC Tasting Record", amended_from="QCF-2026-00001", scores=[{"appearance_score": 0.8, "overall_score": 0.8}]))
             check_import(_Doc("QC Tasting Record", scores=[{"appearance_score": 0.8, "overall_score": 0}]))
             check_import(_Doc("QC Tasting Record", scores=[{"appearance_score": 0.8, "overall_score": ""}]))
             # a record made before, updated: its rows keep their overall
@@ -251,11 +260,13 @@ class TestRetiredFields(unittest.TestCase):
 
     def test_a_record_from_before_keeps_them(self):
         for doc in (
+            # an amendment, whose mark validate takes from the record it amends (keep_mark)
+            _Doc("QC Packaging Check", amended_from="QCG-2026-00003", film_type="BOPP", qty_issued=120),
             _Doc("QC Packaging Check", earlier_layout=1, film_type="BOPP", qty_issued=120),
             _Doc("QC Weight Check", earlier_layout=1, tu1_limit=40, samples=[{"tare_weight": 1.2}]),
             _Doc("QC Metal Detector Log", earlier_layout=1, calibration_certificate="CERT-1", tests=[{"test_time": "08:00", "sensitivity_setting": "3"}]),
         ):
-            with _importing():
+            with _importing(), patch("frappe.db.get_value", return_value=0):
                 check_import(doc)
 
     def test_none_given_is_none_refused(self):
@@ -264,6 +275,151 @@ class TestRetiredFields(unittest.TestCase):
         doc = _Doc("QC Packaging Check", film_type=" ", qty_issued=0, qty_used=0, qty_returned=0, remarks="Fine")
         with _importing():
             check_import(doc)
+
+
+class TestWasteFigures(unittest.TestCase):
+    """What was wasted (2026-12). A sheet from before records none: imported
+    marked Made Before the Waste Figures, its figure left blank, it reads 0, as
+    the records made before do, and its form and print leave it out."""
+
+    LABELS = {
+        "carton_boxes_qty_wasted": "Carton Boxes Qty Wasted \\(Units\\)",
+        "product_material_qty_wasted": "Product Material Qty Wasted \\(Kg\\)",
+    }
+
+    def test_a_record_from_before_reads_0(self):
+        for doctype, figure in waste_figures.FIGURES.items():
+            for doc in (
+                _Doc(doctype, before_waste_figures=1, **{figure: None}),
+                _Doc(doctype, before_waste_figures=1),  # a 0 given: none either
+                _Doc(doctype, before_waste_figures=1, **{figure: "0"}),  # as a JSON import gives it
+                _Doc(doctype, amended_from="QCX-2026-00008", before_waste_figures=1, **{figure: None}),
+            ):
+                with _importing():
+                    check_import(doc)
+                self.assertEqual(doc[figure], 0, doctype)
+
+    def test_a_figure_given_to_a_record_from_before_is_named(self):
+        # the record type refuses it however it is saved, saying nothing of a
+        # record made since: here the way to enter one is named
+        for doctype, figure in waste_figures.FIGURES.items():
+            for given in (2, "2"):
+                doc = _Doc(doctype, before_waste_figures=1, **{figure: given})
+                with _importing(), self.assertRaisesRegex(
+                    frappe.ValidationError,
+                    rf"^{self.LABELS[figure]}: not recorded on a record made before the waste figures came in\. Leave it blank, or, for a record made since, set Made Before the Waste Figures to 0\.$",
+                ):
+                    check_import(doc)
+
+    def test_an_update_marking_a_record_or_giving_it_a_figure_is_asked_for_a_0(self):
+        # an update sets only the cells its file fills: a blank cell keeps the
+        # figure saved, so "Leave it blank" would not do
+        for doctype, figure in waste_figures.FIGURES.items():
+            for given in (2, "2"):
+                doc = _Doc(doctype, new=False, before_waste_figures=1, **{figure: given})
+                with _importing(), patch("frappe.db.get_value") as get_value, self.assertRaisesRegex(
+                    frappe.ValidationError,
+                    rf"^{self.LABELS[figure]}: not recorded on a record made before the waste figures came in\. Give it as 0 \(a blank cell keeps the figure saved\), or, for a record made since, set Made Before the Waste Figures to 0\.$",
+                ):
+                    check_import(doc)
+                get_value.assert_not_called()
+            for given in (0, "0"):
+                doc = _Doc(doctype, new=False, before_waste_figures=1, **{figure: given})
+                with _importing():
+                    check_import(doc)
+                self.assertEqual((doc.before_waste_figures, doc[figure]), (1, 0), (doctype, given))
+
+    def test_left_blank_on_a_record_made_since_it_is_named(self):
+        # Frappe would ask for it, saying nothing of the records from before.
+        # (A Data Import gives an empty cell as None, and an XLSX cell holding
+        # only a space as 0, as in any number column; a JSON import, bench
+        # import-doc, gives the file's text unparsed, a space too.)
+        for doctype, figure in waste_figures.FIGURES.items():
+            for doc in (
+                _Doc(doctype, **{figure: None}),
+                _Doc(doctype, **{figure: " "}),
+                # an amendment of a record made since
+                _Doc(doctype, amended_from="QCX-2026-00008", **{figure: None}),
+            ):
+                with _importing(), patch("frappe.db.get_value", return_value=0), self.assertRaisesRegex(
+                    frappe.ValidationError,
+                    rf"^{self.LABELS[figure]} is missing\. Give it \(0 for none\), or, for a record made before the waste figures came in, set Made Before the Waste Figures to 1 and leave it blank\.$",
+                ):
+                    check_import(doc)
+
+    def test_an_amendment_giving_none_takes_the_mark_of_the_record_it_amends(self):
+        # as the desk's Amend copies it; one giving a figure is a record made since
+        for doctype, figure in waste_figures.FIGURES.items():
+            for given in (None, 0, "0"):
+                doc = _Doc(doctype, amended_from="QCX-2026-00008", **{figure: given})
+                with _importing(), patch("frappe.db.get_value", return_value=1) as get_value:
+                    check_import(doc)
+                self.assertEqual((doc.before_waste_figures, doc[figure]), (1, 0), (doctype, given))
+                get_value.assert_called_once_with(doctype, "QCX-2026-00008", "before_waste_figures")
+            doc = _Doc(doctype, amended_from="QCX-2026-00008", **{figure: 2.5})
+            with _importing(), patch("frappe.db.get_value", return_value=1) as get_value:
+                check_import(doc)
+            self.assertEqual((doc.get("before_waste_figures"), doc[figure]), (None, 2.5), doctype)
+            get_value.assert_not_called()
+
+    def test_a_check_of_the_earlier_layout_giving_none_takes_the_mark(self):
+        # a check of the layout before 2026-11 is from before the waste figures
+        for given in (None, 0, "0"):
+            doc = _Doc("QC Packaging Check", earlier_layout=1, film_type="BOPP", carton_boxes_qty_wasted=given)
+            with _importing(), patch("frappe.db.get_value") as get_value:
+                check_import(doc)
+            self.assertEqual((doc.before_waste_figures, doc.carton_boxes_qty_wasted), (1, 0), given)
+            get_value.assert_not_called()
+        # given a figure, it is taken as a record made since, as an amendment's is
+        doc = _Doc("QC Packaging Check", earlier_layout=1, film_type="BOPP", carton_boxes_qty_wasted=3)
+        with _importing():
+            check_import(doc)
+        self.assertEqual((doc.get("before_waste_figures"), doc.carton_boxes_qty_wasted), (None, 3))
+
+    def test_a_figure_given_to_a_record_made_since_is_taken(self):
+        for doctype, figure in waste_figures.FIGURES.items():
+            for given in (0, 2.5):
+                doc = _Doc(doctype, **{figure: given})
+                with _importing():
+                    check_import(doc)
+                self.assertEqual(doc[figure], given, doctype)
+            # a record updated keeps the figure saved (a blank cell sets none),
+            # an amendment's too, which keeps its mark
+            for saved in ({figure: 2.5}, {figure: 0, "amended_from": "QCX-2026-00008"}):
+                doc = _Doc(doctype, new=False, **saved)
+                with _importing(), patch("frappe.db.get_value") as get_value:
+                    check_import(doc)
+                self.assertEqual((doc.get("before_waste_figures"), doc[figure]), (None, saved[figure]), doctype)
+                get_value.assert_not_called()
+            # and one an update unmarks keeps the 0 it read, as given, unless
+            # the file gives its figure: an update cannot tell a blank cell from a 0
+            doc = _Doc(doctype, new=False, before_waste_figures=0, **{figure: 0})
+            with _importing():
+                check_import(doc)
+            self.assertEqual((doc.before_waste_figures, doc[figure]), (0, 0), doctype)
+
+    def test_none_before_the_migrate_adds_the_mark(self):
+        # (both columns come in one model sync: Frappe's own check asks for it)
+        for doctype, figure in waste_figures.FIGURES.items():
+            doc = _Doc(doctype, **{figure: None})
+            doc.meta.fields = [f for f in doc.meta.fields if f.fieldname != waste_figures.MARK]
+            with _importing():
+                check_import(doc)
+            self.assertIsNone(doc[figure], doctype)
+
+    def test_after_the_retired_fields(self):
+        doc = _Doc("QC Packaging Check", film_type="BOPP", carton_boxes_qty_wasted=None)
+        with _importing(), self.assertRaisesRegex(frappe.ValidationError, r"^Film Type: not recorded on a record made since 2026-11"):
+            check_import(doc)
+
+    def test_only_in_an_import_and_on_these_records(self):
+        for doctype, figure in waste_figures.FIGURES.items():
+            doc = _Doc(doctype, before_waste_figures=1, **{figure: None})
+            with _importing(False):
+                check_import(doc)
+            self.assertIsNone(doc[figure], doctype)
+        with _importing():
+            check_import(_Doc("QC Weight Check", nominal_weight=50, samples=[{"sample_no": 1, "gross_weight": 51, "status": "Pass"}]))
 
 
 @contextlib.contextmanager

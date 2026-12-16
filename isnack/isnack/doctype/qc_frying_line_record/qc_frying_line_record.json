@@ -19,11 +19,13 @@
   "amended_from",
   "product_item",
   "product_name",
+  "product_material_qty_wasted",
   "readings",
   "avg_oil_temperature",
   "avg_product_moisture",
   "out_of_range_count",
-  "overall_status"
+  "overall_status",
+  "before_waste_figures"
  ],
  "fields": [
   {
@@ -110,6 +112,15 @@
    "read_only": 1
   },
   {
+   "fieldname": "product_material_qty_wasted",
+   "fieldtype": "Float",
+   "label": "Product Material Qty Wasted (Kg)",
+   "depends_on": "eval:!doc.before_waste_figures",
+   "no_copy": 1,
+   "non_negative": 1,
+   "reqd": 1
+  },
+  {
    "fieldname": "readings",
    "fieldtype": "Table",
    "label": "Readings",
@@ -138,13 +149,24 @@
    "fieldtype": "Select",
    "label": "Overall Status",
    "options": "\nPass\nFail"
+  },
+  {
+   "fieldname": "before_waste_figures",
+   "fieldtype": "Check",
+   "label": "Made Before the Waste Figures",
+   "description": "A record made before 2026-12, when the Product Material Qty Wasted came in: it has none (it reads 0), so the field is left off its form and print. Set by a patch on every record made before, drafts too; Amend carries it.",
+   "default": "0",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-24 20:00:00.000000",
+ "modified": "2026-12-16 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Isnack",
  "name": "QC Frying Line Record",

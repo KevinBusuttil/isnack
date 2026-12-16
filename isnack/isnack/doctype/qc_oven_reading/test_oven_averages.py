@@ -15,6 +15,7 @@ from isnack.isnack.doctype.qc_oven_record.qc_oven_record import QCOvenRecord
 from isnack.isnack.doctype.qc_puffs_extruder_record.qc_puffs_extruder_record import QCPuffsExtruderRecord
 from isnack.isnack.doctype.qc_rice_extruder_record.qc_rice_extruder_record import QCRiceExtruderRecord
 from isnack.patches.v1_0 import recompute_qc_frying_averages as frying_patch
+from isnack.utils import waste_figures
 
 
 def _oven(zone_1_temp=None, zone_2_temp=None, moisture=None):
@@ -51,8 +52,19 @@ EXTRUDERS = {
 }
 
 
+def _no_waste_figure_check(test):
+	"""What was wasted, which validate checks first, is test_waste_figures.py's.
+	As the function (autospec), a call without the record still fails here."""
+	patcher = patch.object(waste_figures, "refuse_a_figure", autospec=True)
+	patcher.start()
+	test.addCleanup(patcher.stop)
+
+
 class TestExtruderRecords(unittest.TestCase):
 	"""Puffs and Rice have their own readings since 2026-11; the earlier ones are kept."""
+
+	def setUp(self):
+		_no_waste_figure_check(self)
 
 	def _record(self, record_type, readings=None, oven_readings=None, **earlier):
 		table, oven_table, _moisture = EXTRUDERS[record_type]
@@ -126,6 +138,9 @@ def _frying(oil_temperature=None, product_moisture=None):
 class TestFryingRecord(unittest.TestCase):
 	"""A Frying Line record averages its readings' oil temperature and moisture
 	content, leaving out a reading left blank, as the extruder records do."""
+
+	def setUp(self):
+		_no_waste_figure_check(self)
 
 	def _averages(self, readings):
 		rec = SimpleNamespace(readings=readings)

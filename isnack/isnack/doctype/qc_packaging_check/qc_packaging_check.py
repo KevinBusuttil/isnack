@@ -6,14 +6,16 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint, flt
 
-from isnack.utils import earlier_layout
+from isnack.utils import earlier_layout, waste_figures
 
 # Taken off the check in 2026-11: the film used and the material reconciliation.
 RETIRED_FIELDS = ("film_type", "film_batch", "qty_issued", "qty_used", "qty_returned")
 
 # The checks made before that keep them (earlier_layout) show them, with the
 # variance worked out from them, in their Earlier Layout section. A check made
-# since records neither, only the Qty Wasted.
+# since records neither, only what was wasted: the Packing Film Qty Wasted
+# (qty_wasted, the Qty Wasted of the earlier layout's reconciliation) and,
+# since 2026-12, the Carton Boxes Qty Wasted.
 EARLIER_FIELDS = RETIRED_FIELDS + ("variance", "variance_acceptable")
 
 # What a check made since judges the packaging on (2026-11): its Overall Status
@@ -23,6 +25,9 @@ CHECKS = ("print_quality_ok", "seal_integrity_ok", "label_correct", "artwork_mat
 
 class QCPackagingCheck(Document):
     def validate(self):
+        # a check made before 2026-12 has no Carton Boxes Qty Wasted: one given
+        # to it would be kept out of sight
+        waste_figures.refuse_a_figure(self)
         self.keep_earlier_layout()
         if not self.in_earlier_layout():
             for fieldname in RETIRED_FIELDS:
@@ -61,6 +66,9 @@ class QCPackagingCheck(Document):
         if not self.in_earlier_layout():
             for fieldname in EARLIER_FIELDS:
                 self.set(fieldname, None)
+        # and the Carton Boxes Qty Wasted out of a check made before it came
+        # in (2026-12), which the form hides too
+        waste_figures.leave_out_of_print(self)
 
 
 def checks_result(check) -> str:

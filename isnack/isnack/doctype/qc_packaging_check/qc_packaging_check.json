@@ -22,6 +22,7 @@
   "label_correct",
   "artwork_matches",
   "qty_wasted",
+  "carton_boxes_qty_wasted",
   "overall_status",
   "earlier_layout_section",
   "film_type",
@@ -32,7 +33,8 @@
   "qty_returned",
   "variance",
   "variance_acceptable",
-  "earlier_layout"
+  "earlier_layout",
+  "before_waste_figures"
  ],
  "fields": [
   {
@@ -128,7 +130,17 @@
   {
    "fieldname": "qty_wasted",
    "fieldtype": "Float",
-   "label": "Qty Wasted",
+   "label": "Packing Film Qty Wasted (Kg)",
+   "non_negative": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "carton_boxes_qty_wasted",
+   "fieldtype": "Int",
+   "label": "Carton Boxes Qty Wasted (Units)",
+   "depends_on": "eval:!doc.before_waste_figures",
+   "no_copy": 1,
+   "non_negative": 1,
    "reqd": 1
   },
   {
@@ -146,7 +158,7 @@
    "fieldname": "earlier_layout_section",
    "fieldtype": "Section Break",
    "label": "Earlier Layout",
-   "description": "Recorded on checks made before 2026-11: the film used and the material reconciliation (Variance = Qty Issued \u2212 Qty Used \u2212 Qty Wasted \u2212 Qty Returned, acceptable within \u00b10.5). They can be corrected on a draft; checks made since record neither.",
+   "description": "Recorded on checks made before 2026-11: the film used and the material reconciliation (Variance = Qty Issued \u2212 Qty Used \u2212 Packing Film Qty Wasted \u2212 Qty Returned, acceptable within \u00b10.5). They can be corrected on a draft; checks made since record neither.",
    "depends_on": "eval:doc.earlier_layout"
   },
   {
@@ -207,13 +219,24 @@
    "read_only": 1,
    "no_copy": 1,
    "print_hide": 1
+  },
+  {
+   "fieldname": "before_waste_figures",
+   "fieldtype": "Check",
+   "label": "Made Before the Waste Figures",
+   "description": "A check made before 2026-12, when the Carton Boxes Qty Wasted came in: it has none (it reads 0), so the field is left off its form and print; the Packing Film Qty Wasted it recorded stays. Set by a patch on every check made before, drafts too; Amend carries it.",
+   "default": "0",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-26 16:00:00.000000",
+ "modified": "2026-12-16 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Isnack",
  "name": "QC Packaging Check",
