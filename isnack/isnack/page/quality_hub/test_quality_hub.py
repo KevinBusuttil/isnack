@@ -550,7 +550,8 @@ class TestPackagingCheckSchema(unittest.TestCase):
 class TestPackagingWaste(unittest.TestCase):
 	"""What a packaging check records as wasted (2026-12): the packing film, in
 	kg, and the carton boxes, in whole boxes, both mandatory (a 0 is an
-	answer). The film's is the Qty Wasted the check always had, relabelled
+	answer, a negative is not: non_negative, which Frappe checks on every
+	save). The film's is the Qty Wasted the check always had, relabelled
 	Packing Film Qty Wasted (Kg): its column stays qty_wasted, so the checks
 	made before keep their figure, and the earlier layout's reconciliation
 	still takes it."""
@@ -576,7 +577,8 @@ class TestPackagingWaste(unittest.TestCase):
 	def test_the_packing_film(self):
 		field = self.fields["qty_wasted"]
 		self.assertEqual(
-			(field["fieldtype"], field["label"], field.get("reqd")), ("Float", "Packing Film Qty Wasted (Kg)", 1)
+			(field["fieldtype"], field["label"], field.get("reqd"), field.get("non_negative")),
+			("Float", "Packing Film Qty Wasted (Kg)", 1, 1),
 		)
 		# the earlier layout's reconciliation names it as the form does
 		self.assertIn(
@@ -590,7 +592,8 @@ class TestPackagingWaste(unittest.TestCase):
 		field = self.fields["carton_boxes_qty_wasted"]
 		# whole boxes: an Int takes no fraction
 		self.assertEqual(
-			(field["fieldtype"], field["label"], field.get("reqd")), ("Int", "Carton Boxes Qty Wasted (Units)", 1)
+			(field["fieldtype"], field["label"], field.get("reqd"), field.get("non_negative")),
+			("Int", "Carton Boxes Qty Wasted (Units)", 1, 1),
 		)
 		# right under the film's, before the Overall Status
 		self.assertEqual(self.order[self.order.index("qty_wasted") + 1], "carton_boxes_qty_wasted")
@@ -659,8 +662,8 @@ class TestPackagingWaste(unittest.TestCase):
 
 class TestProductMaterialWasted(unittest.TestCase):
 	"""A Process record (QCB-QCD) records the product material wasted, in kg
-	(2026-12): mandatory (a 0 is an answer), right under the Product Item, on
-	the form and in the Quality Hub's dialog."""
+	(2026-12): mandatory (a 0 is an answer, a negative is not), right under
+	the Product Item, on the form and in the Quality Hub's dialog."""
 
 	ITEM = '{ fieldname: "product_item", fieldtype: "Link", label: __("Product Item"), options: "Item" },'
 	WASTED = (
@@ -673,8 +676,8 @@ class TestProductMaterialWasted(unittest.TestCase):
 			doc = _doctype(doctype)
 			field = _fields(doc)["product_material_qty_wasted"]
 			self.assertEqual(
-				(field["fieldtype"], field["label"], field.get("reqd")),
-				("Float", "Product Material Qty Wasted (Kg)", 1),
+				(field["fieldtype"], field["label"], field.get("reqd"), field.get("non_negative")),
+				("Float", "Product Material Qty Wasted (Kg)", 1, 1),
 				doctype,
 			)
 			order = doc["field_order"]
@@ -697,6 +700,95 @@ class TestProductMaterialWasted(unittest.TestCase):
 			self.assertLess(parent.index('label: __("Product & Outcome")'), parent.index(self.WASTED), doctype)
 			self.assertLess(parent.index(self.WASTED), parent.index('fieldname: "cb_product"'), doctype)
 		self.assertEqual(script.count(self.WASTED), 3)
+
+
+class TestRequiredZerosKept(unittest.TestCase):
+	"""A 0 typed in a required number field (a waste figure, 2026-12) stays in
+	its box when a save is refused for another field. Frappe's get_values
+	redraws a required field holding 0 as empty as it reads the dialog, read
+	or refused, and the Hub drew the 0 again only after a read that worked:
+	a save refused for the Shift then asked for the waste figure too.
+	keep_required_zeros draws it again after every read; both New dialogs
+	set it up."""
+
+	def setUp(self):
+		with open(os.path.join(os.path.dirname(__file__), "quality_hub.js")) as fh:
+			self.script = fh.read()
+
+	def _method(self, signature):
+		start = self.script.index(f"    {signature} {{")
+		return self.script[start : self.script.index("\n    }\n", start) + 6]
+
+	def test_both_dialogs_set_it_up(self):
+		for method, made in (
+			("open_new_record(doctype)", "this.handle_dialog_save(dialog, doctype, false, values),\n        });\n"),
+			("open_packaging_and_weight()", "this.handle_combined_save(dialog, records, false, values),\n        });\n"),
+		):
+			# as soon as the dialog is made, before anything reads it
+			self.assertIn(f"{made}        this.keep_required_zeros(dialog);\n", self._method(method), method)
+
+	@unittest.skipUnless(shutil.which("node"), "needs node to run the dialog's code")
+	def test_a_zero_stays_when_a_save_is_refused(self):
+		# Frappe 15's FieldGroup.get_values (field_group.js), as far as it
+		# matters here: a required field empty refuses the read, and each
+		# required field without a value, a 0 among them, is redrawn as a
+		# control with no document redraws (base_input.js: `value || null`)
+		script = (
+			"const is_null = (v) => v === null || v === undefined || v === '';\n"
+			"const msgs = [];\n"
+			"function get_values(ignore_errors) {\n"
+			"  const ret = {};\n"
+			"  const errors = [];\n"
+			"  for (const key in this.fields_dict) {\n"
+			"    const f = this.fields_dict[key];\n"
+			"    if (f.get_value) {\n"
+			"      const v = f.get_value();\n"
+			"      if (f.df.reqd && is_null(v)) errors.push(f.df.label);\n"
+			"      if (!is_null(v)) ret[f.df.fieldname] = v;\n"
+			"    }\n"
+			"    if (this.is_dialog && f.df.reqd && !f.value) f.refresh_input();\n"
+			"  }\n"
+			"  if (errors.length && !ignore_errors) { msgs.push(errors); return null; }\n"
+			"  return ret;\n"
+			"}\n"
+			"const control = (df, value) => ({df, value, box: value,\n"
+			"  get_value() { return is_null(this.box) ? null : this.box; },\n"
+			"  set_input(v) { this.value = v; this.box = v; },\n"
+			"  refresh_input() { this.set_input(this.value || null); }});\n"
+			"// a Process dialog: the Shift forgotten, the waste figure 0\n"
+			"const make_dialog = () => ({is_dialog: true, get_values, fields_dict: {\n"
+			"  shift: control({fieldname: 'shift', label: 'Shift', reqd: 1}, null),\n"
+			"  product_material_qty_wasted: control({fieldname: 'product_material_qty_wasted',\n"
+			"    label: 'Product Material Qty Wasted (Kg)', reqd: 1}, 0),\n"
+			"}});\n"
+			f"class Hub {{\n{self._method('keep_required_zeros(dialog)')}\n"
+			f"{self._method('read_dialog_values(dialog, values)')}\n}}\n"
+			"const hub = new Hub();\n"
+			"const box = (dialog) => dialog.fields_dict.product_material_qty_wasted.box;\n"
+			"const out = {};\n"
+			"// as Frappe leaves a dialog: the refused read empties the box\n"
+			"const bare = make_dialog();\n"
+			"out.bare = [bare.get_values(), box(bare)];\n"
+			"// Save Draft: Frappe's button calls dialog.get_values(), refused for the Shift alone\n"
+			"const dialog = make_dialog();\n"
+			"hub.keep_required_zeros(dialog);\n"
+			"out.refused = [dialog.get_values(), box(dialog)];\n"
+			"// the Shift picked, Save & Submit sends the 0, and the box still shows it\n"
+			"dialog.fields_dict.shift.set_input('Morning');\n"
+			"out.saved = [hub.read_dialog_values(dialog), box(dialog)];\n"
+			"out.msgs = msgs;\n"
+			"console.log(JSON.stringify(out));\n"
+		)
+		out = json.loads(subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True).stdout)
+		self.assertEqual(
+			out,
+			{
+				"bare": [None, None],
+				"refused": [None, 0],
+				"saved": [{"shift": "Morning", "product_material_qty_wasted": 0}, 0],
+				"msgs": [["Shift"], ["Shift"]],
+			},
+		)
 
 
 class TestPackagingOverallStatus(unittest.TestCase):
