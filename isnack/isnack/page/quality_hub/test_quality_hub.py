@@ -662,8 +662,11 @@ class TestPackagingWaste(unittest.TestCase):
 
 class TestProductMaterialWasted(unittest.TestCase):
 	"""A Process record (QCB-QCD) records the product material wasted, in kg
-	(2026-12): mandatory (a 0 is an answer, a negative is not), right under
-	the Product Item, on the form and in the Quality Hub's dialog."""
+	(2026-12): mandatory (a 0 is an answer, a negative is not). On the form it
+	is under the Product Name, which follows the Product Item; the Quality
+	Hub's dialog has no Product Name, and has it right under the Product Item.
+	A record made before has none, and its form leaves it out
+	(isnack/utils/test_waste_figures.py)."""
 
 	ITEM = '{ fieldname: "product_item", fieldtype: "Link", label: __("Product Item"), options: "Item" },'
 	WASTED = (
@@ -681,7 +684,9 @@ class TestProductMaterialWasted(unittest.TestCase):
 				doctype,
 			)
 			order = doc["field_order"]
-			self.assertEqual(order[order.index("product_item") + 1], "product_material_qty_wasted", doctype)
+			at = order.index("product_item")
+			self.assertEqual(order[at : at + 3], ["product_item", "product_name", "product_material_qty_wasted"], doctype)
+			self.assertEqual(order, [f["fieldname"] for f in doc["fields"]], doctype)
 
 	def test_the_dialogs(self):
 		with open(os.path.join(os.path.dirname(__file__), "quality_hub.js")) as fh:
