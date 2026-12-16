@@ -110,6 +110,8 @@ An import is held to the Quality Hub's other rules only as any save is: the pick
 
 **Packaging and weight checks entered together (2026-11).** The Quality Hub's **Packaging and Weight Checks** tab has one form for both checks: the Record Details they share are entered once, and one save creates the QC Packaging Check and the QC Weight Check together, or neither. Either can be unticked to record the other on its own. The tab lists them in one list too, with a **Check** column, where it had a pill for each. The two doctypes are unchanged, each still one paper sheet (QCG-007, QCI-009); see [Per-Tab Components](#per-tab-components).
 
+**What was wasted (2026-12).** The QC Packaging Check (QCG) records the packaging wasted in two figures, both mandatory: its **Qty Wasted** reads **Packing Film Qty Wasted (Kg)** (only the label changed: the column stays `qty_wasted`, so the checks made before keep their figure under the new name, and the earlier layout's reconciliation still takes it), and the new **Carton Boxes Qty Wasted (Units)** (`carton_boxes_qty_wasted`, an Int: whole boxes) follows it. The Puffs Extruder (QCB), Rice Extruder (QCC) and Frying Line (QCD) records have a mandatory **Product Material Qty Wasted (Kg)** (`product_material_qty_wasted`, a Float) right under the Product Item. A 0 is an answer. They are `reqd` on the doctypes, so the desk forms, the Quality Hub's dialogs and a Data Import all ask for them; the records made before have none, and show the 0 Frappe gives a new number column. A Quality Hub page loaded before the change does not show them, so `_new_qc_record` refuses what it sends without them with "This page is out of date. Reload it and enter the record again." (`sent_since_2026_12` in `QC_DIALOG_CONFIG`), where Frappe would ask for a field the page cannot show.
+
 The Quality Hub and Quality Explorer pages set no roles of their own (`"roles": []` in their page JSON), so any desk user can open them; what a user sees and may do there follows the QC record types' permissions. The **Quality Controller**, **Quality Manager**, and **System Manager** roles record and review QC records, and **Production Manager** has read-only visibility into all of them (see [Section 7](#7-rbac--permissions)).
 
 ### Position Within the isnack MES Architecture
@@ -244,6 +246,7 @@ A delivery is inspected before any line or Work Order touches it, so QCA has no 
 | Fieldname | Fieldtype | Label | Notes |
 |---|---|---|---|
 | `product_item` | Link → Item | Product Item | the item the Work Order makes, filled in when it is picked; Finished Goods items without one (2026-11, a query in `quality_hub_lines.js`; `link_filters` item group Finished Goods until then) |
+| `product_material_qty_wasted` | Float | Product Material Qty Wasted (Kg) | `reqd: 1` (2026-12): a 0 is an answer; a record made before shows 0 |
 | `product_name` | Data | Product Name | `fetch_from: product_item.item_name`, `read_only: 1` |
 | `puffs_readings` | Table → QC Puffs Extruder Reading | Readings | Child table (since 2026-11) |
 | `avg_moisture_corn_content` | Float | Avg Moisture Corn Content (%) | `read_only: 1` — auto-calculated; shown (and printed) when there are readings |
@@ -275,6 +278,7 @@ The averages and the out-of-range count of the earlier layout are kept with its 
 | Fieldname | Fieldtype | Label | Notes |
 |---|---|---|---|
 | `product_item` | Link → Item | Product Item | the item the Work Order makes, filled in when it is picked; Finished Goods items without one (2026-11, a query in `quality_hub_lines.js`; `link_filters` item group Finished Goods until then) |
+| `product_material_qty_wasted` | Float | Product Material Qty Wasted (Kg) | `reqd: 1` (2026-12): a 0 is an answer; a record made before shows 0 |
 | `product_name` | Data | Product Name | `fetch_from: product_item.item_name`, `read_only: 1` |
 | `rice_readings` | Table → QC Rice Extruder Reading | Readings | Child table (since 2026-11) |
 | `avg_moisture_corn_content` | Float | Avg Moisture Rice Content (%) | `read_only: 1` — auto-calculated; shown (and printed) when there are readings (Avg Moisture Corn Content (%) until 2026-11) |
@@ -296,6 +300,7 @@ The averages and the out-of-range count of the earlier layout are kept with its 
 | Fieldname | Fieldtype | Label | Notes |
 |---|---|---|---|
 | `product_item` | Link → Item | Product Item | the item the Work Order makes, filled in when it is picked; Finished Goods items without one (2026-11, a query in `quality_hub_lines.js`; `link_filters` item group Finished Goods until then) |
+| `product_material_qty_wasted` | Float | Product Material Qty Wasted (Kg) | `reqd: 1` (2026-12): a 0 is an answer; a record made before shows 0 |
 | `product_name` | Data | Product Name | `fetch_from: product_item.item_name`, `read_only: 1` |
 | `readings` | Table → QC Frying Reading | Readings | Child table |
 | `avg_oil_temperature` | Float | Avg Oil Temperature (°C) | `read_only: 1` — auto-calculated; a reading left blank (saved as 0) is left out |
@@ -345,7 +350,7 @@ The averages and the out-of-range count of the earlier layout are kept with its 
 ### QCG — QC Packaging Check
 
 **Naming:** `QCG-.YYYY.-.#####`  
-**Purpose:** Checks print quality, seal integrity, the packet label (best before, batch reference) and artwork, and records the packaging wasted. Until 2026-11 it also recorded the film and accounted for the film material (issued vs used/wasted/returned); the checks made before keep those, in an Earlier Layout section.
+**Purpose:** Checks print quality, seal integrity, the packet label (best before, batch reference) and artwork, and records the packaging wasted: the packing film and the carton boxes. Until 2026-11 it also recorded the film and accounted for the film material (issued vs used/wasted/returned); the checks made before keep those, in an Earlier Layout section.
 
 | Fieldname | Fieldtype | Label | Notes |
 |---|---|---|---|
@@ -353,7 +358,8 @@ The averages and the out-of-range count of the earlier layout are kept with its 
 | `seal_integrity_ok` | Check | Seal Integrity OK | — |
 | `label_correct` | Check | Packet Label Correct (Best Before / Batch Ref) | — |
 | `artwork_matches` | Check | Artwork Matches | — |
-| `qty_wasted` | Float | Qty Wasted | `reqd: 1` (a check made before keeps the 0 Frappe saved for a blank) |
+| `qty_wasted` | Float | Packing Film Qty Wasted (Kg) | `reqd: 1` (a check made before keeps the 0 Frappe saved for a blank) · Qty Wasted until 2026-12: only the label changed |
+| `carton_boxes_qty_wasted` | Int | Carton Boxes Qty Wasted (Units) | `reqd: 1` (2026-12): whole boxes; a 0 is an answer; a check made before shows 0 |
 | `overall_status` | Select | Overall Status | options: (blank) / Pass / Fail · `read_only: 1`, `no_copy: 1`, `print_hide_if_no_value: 1`, `depends_on: eval:!doc.earlier_layout` (2026-11) — worked out on save on a check made since: Pass when the four checks above are all ticked, otherwise Fail; none on a check made before |
 | `earlier_layout_section` | Section Break | Earlier Layout | shown only on a check made before 2026-11 (`earlier_layout`) |
 | `film_type` | Data | Film Type | `no_copy: 1`; earlier layout |
@@ -1181,7 +1187,7 @@ Each New dialog with a Work Order, the Packaging and Weight form included, sets 
 
 ### The Operator
 
-Each New dialog, the Packaging and Weight form included, sets up its **Operator** with `restrict_operator(dialog)` (since 2026-11), right after `restrict_work_order`. The dialogs' Operator is a Link to Employee with `ignore_link_validation` (Frappe's check needs Employee permission; the server checks the link on save), `only_select` and `ignore_user_permissions`, followed by a read-only Operator Name. Its `get_query` is `isnack.quality_hub_operator.query()`; its `onchange` is wrapped, the dialog's own kept, to call `operator_changed` on a real change only (a dialog's Link runs `onchange` again for the value it holds when its box is left), with nothing done once the dialog is closed. It compares the Operator with the one it last looked up, not with the Link's `last_value`: with no link check, a dialog's Link may already hold a value typed in when `onchange` runs. A box emptied by hand after a pick is set empty, which a dialog's Link does not see by itself, and the Link's open arrow is hidden from a user who may not read Employee (`hide_open_link`). `_new_qc_record` refuses an Operator Name sent with no Operator, from a page loaded before: "This page is out of date. Reload it and enter the record again."
+Each New dialog, the Packaging and Weight form included, sets up its **Operator** with `restrict_operator(dialog)` (since 2026-11), right after `restrict_work_order`. The dialogs' Operator is a Link to Employee with `ignore_link_validation` (Frappe's check needs Employee permission; the server checks the link on save), `only_select` and `ignore_user_permissions`, followed by a read-only Operator Name. Its `get_query` is `isnack.quality_hub_operator.query()`; its `onchange` is wrapped, the dialog's own kept, to call `operator_changed` on a real change only (a dialog's Link runs `onchange` again for the value it holds when its box is left), with nothing done once the dialog is closed. It compares the Operator with the one it last looked up, not with the Link's `last_value`: with no link check, a dialog's Link may already hold a value typed in when `onchange` runs. A box emptied by hand after a pick is set empty, which a dialog's Link does not see by itself, and the Link's open arrow is hidden from a user who may not read Employee (`hide_open_link`). `_new_qc_record` refuses an Operator Name sent with no Operator, from a page loaded before: "This page is out of date. Reload it and enter the record again." It says the same of a record sent without what was wasted, which the dialogs have required since 2026-12 (`sent_since_2026_12`)
 
 ### Per-Tab Components
 
@@ -1199,6 +1205,7 @@ Each New dialog, the Packaging and Weight form included, sets up its **Operator*
 **Process (`process`)**
 - Sub-nav pills: Puffs Extruder (QCB) · Rice Extruder (QCC) · Frying Line (QCD)
 - The New Record dialog for QCB and QCC has two row editors, each in its own section: **Readings** (at least one row) and **Oven / Slurry Readings** (optional; the same columns on both since 2026-11, when QCB's **Oven Readings** took the slurry's). A dialog config lists extra tables under `extra_child_tables`; `create_qc_record` takes them through `optional_child_tables` in `QC_DIALOG_CONFIG`. QCB's are `puffs_readings` and `puffs_oven_readings`; QCC's are `rice_readings` and `rice_oven_readings`. QCC's Readings record **Moisture Rice Content (%)**, QCB's **Moisture Corn Content (%)**
+- The New Record dialog of QCB, QCC and QCD asks for the **Product Material Qty Wasted (Kg)** right under the Product Item, in the Product & Outcome section (required, 2026-12; a 0 saves, as `read_dialog_values` keeps it)
 - Filter bar: date · work_order · factory_line · docstatus · Filter button · New Record button
 - Single panel with record list datatable
 - Active sub-nav pill updates `active_process_sub` and re-loads records
@@ -1214,11 +1221,11 @@ Each New dialog, the Packaging and Weight form included, sets up its **Operator*
 - **New Packaging and Weight Check** (since 2026-11; it replaced the New Record button, which opened the active pill's dialog) opens one form for both records (`PACKAGING_AND_WEIGHT` in `quality_hub.js`, `open_packaging_and_weight`). The two records stay two doctypes, one per paper sheet; only the entry is merged:
   - Two ticks at the top, **Packaging Check (QCG)** and **Weight Check (QCI)**, both ticked. Unticking one hides its sections and stops asking for its required fields (a dialog asks for a required field even hidden), so the form also records either check on its own. One of the two stays ticked; a record type the user may not create is unticked and cannot be ticked.
   - The Record Details once (the first section of both dialogs below, the same fields: a test pins it), written to both records.
-  - Then each record's own fields, taken from its dialog config, under the headings **Packaging Check (QCG)** (with the QCG-007 instruction; Qty Wasted and Remarks in the same section) and **Weight Check (QCI)**, then the Samples editor. The packaging Remarks go to the packaging check only: the weight check's record-level Remarks is retired.
+  - Then each record's own fields, taken from its dialog config, under the headings **Packaging Check (QCG)** (with the QCG-007 instruction; the Packing Film and Carton Boxes Qty Wasted and Remarks in the same section) and **Weight Check (QCI)**, then the Samples editor. The packaging Remarks go to the packaging check only: the weight check's record-level Remarks is retired.
   - Until 2026-11, picking the Work Order filled the weight check's Item Code with the Work Order's product (`get_work_order_product`, since removed) and Batch No offered that item's batches; the weight check names neither since.
   - **Save Draft** and **Save & Submit** call `create_qc_records(details, records, submit)`: each record is built as `create_qc_record` builds it (`_new_qc_record`), all are inserted before any is submitted, and a failure keeps none (the request rolls back, and so does the `create_qc_records` savepoint). The alert names both records; a Check filter that would hide a saved check is cleared (the Date, Work Order and Status filters stay, and can still hide them).
-  - A dialog draws a field it has no document for as `value || null`, which loses a 0, and Frappe redraws a required field holding 0 as it reads the dialog. So a dialog's values are read once (on Save Draft, those its button already read), a required 0 is drawn again after the read (`read_dialog_values`), and the tick keeps a 0 when it changes a field's `reqd` (`set_dialog_df_property`): a Qty Wasted of 0 saves.
-- The Packaging Check dialog: the four checks (**Packet Label Correct (Best Before / Batch Ref)** among them), a mandatory **Qty Wasted** and a read-only **Overall Status** (2026-11): Pass when the four are all ticked, otherwise Fail, shown as they are ticked (a parent field with `compute` and `compute_from`, set up by `setup_computed_fields`) and not sent, as the check works it out on save; no film or reconciliation since 2026-11. A page loaded before that change still sends them: the check refuses them with "This page is out of date" (`QCPackagingCheck.validate`)
+  - A dialog draws a field it has no document for as `value || null`, which loses a 0, and Frappe redraws a required field holding 0 as it reads the dialog. So a dialog's values are read once (on Save Draft, those its button already read), a required 0 is drawn again after the read (`read_dialog_values`), and the tick keeps a 0 when it changes a field's `reqd` (`set_dialog_df_property`): a Packing Film or Carton Boxes Qty Wasted of 0 saves.
+- The Packaging Check dialog: the four checks (**Packet Label Correct (Best Before / Batch Ref)** among them), a mandatory **Packing Film Qty Wasted (Kg)** (Qty Wasted until 2026-12) and **Carton Boxes Qty Wasted (Units)** (an Int, 2026-12), and a read-only **Overall Status** (2026-11): Pass when the four are all ticked, otherwise Fail, shown as they are ticked (a parent field with `compute` and `compute_from`, set up by `setup_computed_fields`) and not sent, as the check works it out on save; no film or reconciliation since 2026-11. A page loaded before that change still sends them: the check refuses them with "This page is out of date" (`QCPackagingCheck.validate`)
 - The Weight Check dialog: Record Details, Product (the Nominal Weight, required; Item Code and Batch No until 2026-11; Product & Limits until the TU limits came off, 2026-11) and the Samples editor (Sample No, Gross Weight, Status, Remarks); no Outcome section. Sample No, Gross Weight and Status are required columns (`reqd` on a child field: the header is marked and Save names the rows without one, `missing_child_values`), and Sample No and Gross Weight must be more than 0 (`positive`: Save names the rows, `not_positive_child_values`, numbered as the editor shows them; Sample No's input starts at 1). A save needs a sample, Save Draft as well as Save & Submit (`min_rows: 1`). A page loaded before the change still sends the TU limits, Remarks or tares: the check refuses them with "This page is out of date" (`QCWeightCheck.validate`)
 - The two dialogs above are no longer opened from the tab: the combined form is built from them
 - Filter bar: date · work_order · check · docstatus · Filter button · New Packaging and Weight Check button

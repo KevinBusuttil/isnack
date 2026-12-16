@@ -22,6 +22,7 @@
   "label_correct",
   "artwork_matches",
   "qty_wasted",
+  "carton_boxes_qty_wasted",
   "overall_status",
   "earlier_layout_section",
   "film_type",
@@ -128,7 +129,13 @@
   {
    "fieldname": "qty_wasted",
    "fieldtype": "Float",
-   "label": "Qty Wasted",
+   "label": "Packing Film Qty Wasted (Kg)",
+   "reqd": 1
+  },
+  {
+   "fieldname": "carton_boxes_qty_wasted",
+   "fieldtype": "Int",
+   "label": "Carton Boxes Qty Wasted (Units)",
    "reqd": 1
   },
   {
@@ -146,7 +153,7 @@
    "fieldname": "earlier_layout_section",
    "fieldtype": "Section Break",
    "label": "Earlier Layout",
-   "description": "Recorded on checks made before 2026-11: the film used and the material reconciliation (Variance = Qty Issued \u2212 Qty Used \u2212 Qty Wasted \u2212 Qty Returned, acceptable within \u00b10.5). They can be corrected on a draft; checks made since record neither.",
+   "description": "Recorded on checks made before 2026-11: the film used and the material reconciliation (Variance = Qty Issued \u2212 Qty Used \u2212 Packing Film Qty Wasted \u2212 Qty Returned, acceptable within \u00b10.5). They can be corrected on a draft; checks made since record neither.",
    "depends_on": "eval:doc.earlier_layout"
   },
   {
@@ -213,7 +220,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-26 16:00:00.000000",
+ "modified": "2026-12-16 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Isnack",
  "name": "QC Packaging Check",

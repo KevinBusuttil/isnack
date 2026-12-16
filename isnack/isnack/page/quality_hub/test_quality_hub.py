@@ -492,10 +492,20 @@ class TestPackagingCheckSchema(unittest.TestCase):
 		self.assertEqual(self.order, [f["fieldname"] for f in self.doc["fields"]])
 		self.assertEqual(self.fields["label_correct"]["label"], "Packet Label Correct (Best Before / Batch Ref)")
 		wasted = self.fields["qty_wasted"]
-		self.assertEqual((wasted["fieldtype"], wasted["label"], wasted.get("reqd")), ("Float", "Qty Wasted", 1))
+		self.assertEqual(
+			(wasted["fieldtype"], wasted["label"], wasted.get("reqd")), ("Float", "Packing Film Qty Wasted (Kg)", 1)
+		)
 		# what a check records now comes before the earlier layout
 		section = self.order.index("earlier_layout_section")
-		for fieldname in ("print_quality_ok", "seal_integrity_ok", "label_correct", "artwork_matches", "qty_wasted", "remarks"):
+		for fieldname in (
+			"print_quality_ok",
+			"seal_integrity_ok",
+			"label_correct",
+			"artwork_matches",
+			"qty_wasted",
+			"carton_boxes_qty_wasted",
+			"remarks",
+		):
 			self.assertLess(self.order.index(fieldname), section, fieldname)
 
 	def test_the_earlier_layout(self):
@@ -531,8 +541,162 @@ class TestPackagingCheckSchema(unittest.TestCase):
 			'{ fieldname: "label_correct", fieldtype: "Check", label: __("Packet Label Correct (Best Before / Batch Ref)") }',
 			block,
 		)
-		self.assertIn('{ fieldname: "qty_wasted", fieldtype: "Float", label: __("Qty Wasted"), reqd: 1 }', block)
+		self.assertIn(
+			'{ fieldname: "qty_wasted", fieldtype: "Float", label: __("Packing Film Qty Wasted (Kg)"), reqd: 1 }', block
+		)
 		self.assertLess(block.index('label: __("Usage & Outcome")'), block.index('fieldname: "qty_wasted"'))
+
+
+class TestPackagingWaste(unittest.TestCase):
+	"""What a packaging check records as wasted (2026-12): the packing film, in
+	kg, and the carton boxes, in whole boxes, both mandatory (a 0 is an
+	answer). The film's is the Qty Wasted the check always had, relabelled
+	Packing Film Qty Wasted (Kg): its column stays qty_wasted, so the checks
+	made before keep their figure, and the earlier layout's reconciliation
+	still takes it."""
+
+	FILM = '{ fieldname: "qty_wasted", fieldtype: "Float", label: __("Packing Film Qty Wasted (Kg)"), reqd: 1 },'
+	BOXES = '{ fieldname: "carton_boxes_qty_wasted", fieldtype: "Int", label: __("Carton Boxes Qty Wasted (Units)"), reqd: 1 },'
+
+	def setUp(self):
+		self.doc = _doctype("QC Packaging Check")
+		self.fields = _fields(self.doc)
+		self.order = self.doc["field_order"]
+		with open(os.path.join(os.path.dirname(__file__), "quality_hub.js")) as fh:
+			self.script = fh.read()
+
+	def _block(self):
+		start = self.script.index('"QC Packaging Check": {')
+		return self.script[start : self.script.index('"QC Metal Detector Log": {', start)]
+
+	def _method(self, signature):
+		start = self.script.index(f"    {signature} {{")
+		return self.script[start : self.script.index("\n    }\n", start) + 6]
+
+	def test_the_packing_film(self):
+		field = self.fields["qty_wasted"]
+		self.assertEqual(
+			(field["fieldtype"], field["label"], field.get("reqd")), ("Float", "Packing Film Qty Wasted (Kg)", 1)
+		)
+		# the earlier layout's reconciliation names it as the form does
+		self.assertIn(
+			"Qty Issued \u2212 Qty Used \u2212 Packing Film Qty Wasted \u2212 Qty Returned",
+			self.fields["earlier_layout_section"]["description"],
+		)
+
+	def test_the_carton_boxes(self):
+		from isnack.isnack.doctype.qc_packaging_check.qc_packaging_check import EARLIER_FIELDS
+
+		field = self.fields["carton_boxes_qty_wasted"]
+		# whole boxes: an Int takes no fraction
+		self.assertEqual(
+			(field["fieldtype"], field["label"], field.get("reqd")), ("Int", "Carton Boxes Qty Wasted (Units)", 1)
+		)
+		# right under the film's, before the Overall Status
+		self.assertEqual(self.order[self.order.index("qty_wasted") + 1], "carton_boxes_qty_wasted")
+		self.assertEqual(self.order[self.order.index("carton_boxes_qty_wasted") + 1], "overall_status")
+		# nothing of the earlier layout
+		self.assertNotIn("carton_boxes_qty_wasted", EARLIER_FIELDS)
+
+	def test_the_dialog(self):
+		block = self._block()
+		# both in Usage & Outcome, the film's first, before the Overall Status
+		self.assertIn(f"{self.FILM}\n            {self.BOXES}", block)
+		self.assertLess(block.index('label: __("Usage & Outcome")'), block.index(self.FILM))
+		self.assertLess(block.index(self.BOXES), block.index('fieldname: "overall_status"'))
+		self.assertNotIn('__("Qty Wasted")', self.script)
+
+	@unittest.skipUnless(shutil.which("node"), "needs node to run the dialog's code")
+	def test_asked_for_while_the_packaging_check_is_ticked(self):
+		# the Packaging and Weight form's own code, on its own record configs:
+		# unticking the packaging check stops asking for both figures, ticking it
+		# again asks for them, and a 0 entered stays (a dialog redraws a field
+		# whose property changes as `value || null`)
+		configs = self.script[: self.script.index('frappe.pages["quality-hub"]')]
+		methods = "\n".join(
+			self._method(m)
+			for m in (
+				"child_tables(config)",
+				"split_record_details(config)",
+				"toggle_combined_record(dialog, records, record)",
+				"set_dialog_df_property(dialog, fieldname, prop, value)",
+			)
+		)
+		script = (
+			"const __ = (msg) => msg;\n"
+			"const frappe = {provide: () => {}, datetime: {get_today: () => '2026-12-16'}, session: {user: 'qc@example.com'},\n"
+			"  show_alert: () => {}};\n"
+			"const isnack = {quality_hub: {}};\n"
+			f"{configs}\n"
+			f"class Hub {{\n{methods}\n}}\n"
+			"const hub = new Hub();\n"
+			"const records = isnack.quality_hub.PACKAGING_AND_WEIGHT.records.map((record) => {\n"
+			"  const config = isnack.quality_hub.DIALOG_RECORD_CONFIG[record.doctype];\n"
+			"  return {...record, ...hub.split_record_details(config), config};\n"
+			"});\n"
+			"const dfs = {};\n"
+			"records.forEach((record) => record.own.forEach((df) => { dfs[df.fieldname] = {...df}; }));\n"
+			"const values = {record_packaging: 1, record_weight: 1, qty_wasted: 0, carton_boxes_qty_wasted: 0};\n"
+			"const dialog = {\n"
+			"  get_value: (f) => values[f] ?? null,\n"
+			"  set_value: (f, v) => { values[f] = v; },\n"
+			"  set_df_property: (f, prop, v) => { if (dfs[f]) dfs[f][prop] = v; values[f] = values[f] || null; },\n"
+			"  get_field: (f) => ({get_value: () => values[f] ?? null, set_input: (v) => { values[f] = v; }}),\n"
+			"};\n"
+			"const asked = () => ['qty_wasted', 'carton_boxes_qty_wasted'].map((f) => dfs[f].reqd);\n"
+			"const packaging = records.find((record) => record.doctype === 'QC Packaging Check');\n"
+			"const out = {opened: asked()};\n"
+			"values.record_packaging = 0; hub.toggle_combined_record(dialog, records, packaging);\n"
+			"out.unticked = asked();\n"
+			"values.record_packaging = 1; hub.toggle_combined_record(dialog, records, packaging);\n"
+			"out.ticked = asked();\n"
+			"out.kept = [values.qty_wasted, values.carton_boxes_qty_wasted];\n"
+			"console.log(JSON.stringify(out));\n"
+		)
+		out = json.loads(subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True).stdout)
+		self.assertEqual(out, {"opened": [1, 1], "unticked": [0, 0], "ticked": [1, 1], "kept": [0, 0]})
+
+
+class TestProductMaterialWasted(unittest.TestCase):
+	"""A Process record (QCB-QCD) records the product material wasted, in kg
+	(2026-12): mandatory (a 0 is an answer), right under the Product Item, on
+	the form and in the Quality Hub's dialog."""
+
+	ITEM = '{ fieldname: "product_item", fieldtype: "Link", label: __("Product Item"), options: "Item" },'
+	WASTED = (
+		'{ fieldname: "product_material_qty_wasted", fieldtype: "Float", '
+		'label: __("Product Material Qty Wasted (Kg)"), reqd: 1 },'
+	)
+
+	def test_the_field(self):
+		for doctype in ("QC Puffs Extruder Record", "QC Rice Extruder Record", "QC Frying Line Record"):
+			doc = _doctype(doctype)
+			field = _fields(doc)["product_material_qty_wasted"]
+			self.assertEqual(
+				(field["fieldtype"], field["label"], field.get("reqd")),
+				("Float", "Product Material Qty Wasted (Kg)", 1),
+				doctype,
+			)
+			order = doc["field_order"]
+			self.assertEqual(order[order.index("product_item") + 1], "product_material_qty_wasted", doctype)
+
+	def test_the_dialogs(self):
+		with open(os.path.join(os.path.dirname(__file__), "quality_hub.js")) as fh:
+			script = fh.read()
+		for doctype, after in (
+			("QC Puffs Extruder Record", "QC Rice Extruder Record"),
+			("QC Rice Extruder Record", "QC Frying Line Record"),
+			("QC Frying Line Record", "QC Tasting Record"),
+		):
+			start = script.index(f'"{doctype}": {{')
+			block = script[start : script.index(f'"{after}": {{', start)]
+			parent = block[block.index("parent_fields: [") :]
+			parent = parent[: parent.index("\n        ],")]
+			# under the Product Item, in its column of Product & Outcome
+			self.assertIn(f"{self.ITEM}\n            {self.WASTED}", parent, doctype)
+			self.assertLess(parent.index('label: __("Product & Outcome")'), parent.index(self.WASTED), doctype)
+			self.assertLess(parent.index(self.WASTED), parent.index('fieldname: "cb_product"'), doctype)
+		self.assertEqual(script.count(self.WASTED), 3)
 
 
 class TestPackagingOverallStatus(unittest.TestCase):
@@ -1483,7 +1647,7 @@ class TestCreateRecordFromDialog(unittest.TestCase):
 	@patch("frappe.get_meta")
 	def test_blank_cells_are_left_unset(self, get_meta, get_doc):
 		get_meta.side_effect = lambda doctype: (
-			self._meta(["record_date", "shift", "work_order", "overall_status"])
+			self._meta(["record_date", "shift", "work_order", "overall_status", "product_material_qty_wasted"])
 			if doctype == "QC Puffs Extruder Record"
 			else self._meta(["time_slot", "moisture_corn_content", "start_temp"])
 		)
@@ -1497,6 +1661,7 @@ class TestCreateRecordFromDialog(unittest.TestCase):
 				"shift": "Night",
 				"work_order": "",
 				"overall_status": "",
+				"product_material_qty_wasted": 1.5,
 				"puffs_readings": [
 					{"time_slot": "22:00", "moisture_corn_content": 12.1, "start_temp": ""},
 					{"time_slot": "", "moisture_corn_content": "", "start_temp": ""},
@@ -1507,7 +1672,13 @@ class TestCreateRecordFromDialog(unittest.TestCase):
 		# the controllers average reading columns: "" would be summed with numbers
 		self.assertEqual(
 			get_doc.call_args.args[0],
-			{"doctype": "QC Puffs Extruder Record", "record_date": "2026-10-25", "shift": "Night", "status": "Draft"},
+			{
+				"doctype": "QC Puffs Extruder Record",
+				"record_date": "2026-10-25",
+				"shift": "Night",
+				"product_material_qty_wasted": 1.5,
+				"status": "Draft",
+			},
 		)
 		doc.append.assert_called_once_with("puffs_readings", {"time_slot": "22:00", "moisture_corn_content": 12.1})
 		doc.insert.assert_called_once()
@@ -1516,7 +1687,7 @@ class TestCreateRecordFromDialog(unittest.TestCase):
 	@patch("frappe.get_meta")
 	def test_oven_readings_go_in_their_own_table(self, get_meta, get_doc):
 		get_meta.side_effect = lambda doctype: {
-			"QC Puffs Extruder Record": self._meta(["record_date"]),
+			"QC Puffs Extruder Record": self._meta(["record_date", "product_material_qty_wasted"]),
 			"QC Puffs Extruder Reading": self._meta(["time_slot", "moisture_corn_content"]),
 			"QC Puffs Oven Reading": self._meta(["time_slot", "oven_temp", "moisture"]),
 		}[doctype]
@@ -1526,6 +1697,7 @@ class TestCreateRecordFromDialog(unittest.TestCase):
 			"QC Puffs Extruder Record",
 			payload={
 				"record_date": "2026-10-26",
+				"product_material_qty_wasted": 1.5,
 				"puffs_readings": [{"time_slot": "08:00", "moisture_corn_content": 12.0}],
 				"puffs_oven_readings": [
 					{"time_slot": "08:30", "oven_temp": 180.0, "moisture": ""},
@@ -1563,7 +1735,12 @@ class TestCreateRecordFromDialog(unittest.TestCase):
 		# an empty earlier table is no sign of an old page
 		qh.create_qc_record(
 			"QC Puffs Extruder Record",
-			payload={"record_date": "2026-11-10", "readings": [], "puffs_readings": [{"time_slot": "08:00"}]},
+			payload={
+				"record_date": "2026-11-10",
+				"product_material_qty_wasted": 1.5,
+				"readings": [],
+				"puffs_readings": [{"time_slot": "08:00"}],
+			},
 		)
 		doc.insert.assert_called_once()
 
@@ -1587,10 +1764,40 @@ class TestCreateRecordFromDialog(unittest.TestCase):
 				"record_date": "2026-11-24",
 				"operator": "HR-EMP-00001",
 				"operator_name": "J. Borg",
+				"product_material_qty_wasted": 1.5,
 				"puffs_readings": [{"time_slot": "08:00"}],
 			},
 		)
 		doc.insert.assert_called_once()
+
+	@patch("frappe.get_doc")
+	@patch("frappe.get_meta")
+	def test_a_page_from_before_the_waste_is_told_to_reload(self, get_meta, get_doc):
+		# what was wasted is required in the dialogs since 2026-12, so a page
+		# sends it, a 0 too; a page loaded before sends none, and does not show
+		# the field Frappe would ask for
+		get_meta.side_effect = lambda doctype: self._meta(
+			["record_date", "product_material_qty_wasted", "carton_boxes_qty_wasted", "qty_wasted", "time_slot"]
+		)
+		doc = get_doc.return_value = MagicMock(docstatus=0)
+		for doctype, fieldname, rows in (
+			("QC Puffs Extruder Record", "product_material_qty_wasted", {"puffs_readings": [{"time_slot": "08:00"}]}),
+			("QC Rice Extruder Record", "product_material_qty_wasted", {"rice_readings": [{"time_slot": "08:00"}]}),
+			("QC Frying Line Record", "product_material_qty_wasted", {"readings": [{"time_slot": "08:00"}]}),
+			("QC Packaging Check", "carton_boxes_qty_wasted", {"qty_wasted": 0.8}),
+		):
+			with self.subTest(doctype=doctype):
+				doc.reset_mock()
+				get_doc.reset_mock()
+				with self.assertRaisesRegex(frappe.ValidationError, "This page is out of date"):
+					qh.create_qc_record(doctype, payload={"record_date": "2026-12-16", **rows})
+				get_doc.assert_not_called()
+				doc.insert.assert_not_called()
+
+				# a 0 is an answer: kept, and the record saved
+				qh.create_qc_record(doctype, payload={"record_date": "2026-12-16", fieldname: 0, **rows})
+				self.assertEqual(get_doc.call_args.args[0][fieldname], 0)
+				doc.insert.assert_called_once()
 
 	@patch("frappe.get_doc")
 	@patch("frappe.get_meta")
@@ -1600,7 +1807,12 @@ class TestCreateRecordFromDialog(unittest.TestCase):
 
 		qh.create_qc_record(
 			"QC Rice Extruder Record",
-			payload={"record_date": "2026-10-26", "rice_readings": [{"time_slot": "08:00"}], "rice_oven_readings": []},
+			payload={
+				"record_date": "2026-10-26",
+				"product_material_qty_wasted": 1.5,
+				"rice_readings": [{"time_slot": "08:00"}],
+				"rice_oven_readings": [],
+			},
 		)
 		doc.insert.assert_called_once()
 		doc.append.assert_called_once_with("rice_readings", {"time_slot": "08:00"})
@@ -1609,7 +1821,12 @@ class TestCreateRecordFromDialog(unittest.TestCase):
 		with self.assertRaises(frappe.ValidationError):
 			qh.create_qc_record(
 				"QC Rice Extruder Record",
-				payload={"record_date": "2026-10-26", "rice_readings": [], "rice_oven_readings": [{"tank_temp": 65.0}]},
+				payload={
+					"record_date": "2026-10-26",
+					"product_material_qty_wasted": 1.5,
+					"rice_readings": [],
+					"rice_oven_readings": [{"tank_temp": 65.0}],
+				},
 			)
 		doc.insert.assert_not_called()
 
@@ -1663,14 +1880,19 @@ class TestPackagingAndWeightForm(unittest.TestCase):
 
 	def _metas(self, doctype):
 		return {
-			"QC Packaging Check": self._meta([*self.DETAILS, "print_quality_ok", "qty_wasted", "remarks", "status"]),
+			"QC Packaging Check": self._meta(
+				[*self.DETAILS, "print_quality_ok", "qty_wasted", "carton_boxes_qty_wasted", "remarks", "status"]
+			),
 			"QC Weight Check": self._meta([*self.DETAILS, "item_code", "batch_no", "nominal_weight", "remarks", "status"]),
 			"QC Weight Sample": self._meta(["sample_no", "gross_weight", "remarks", "status"]),
 		}[doctype]
 
 	def _records(self):
 		return [
-			{"doctype": "QC Packaging Check", "payload": {"print_quality_ok": 1, "qty_wasted": 0.8, "remarks": "Film changed"}},
+			{
+				"doctype": "QC Packaging Check",
+				"payload": {"print_quality_ok": 1, "qty_wasted": 0.8, "carton_boxes_qty_wasted": 2, "remarks": "Film changed"},
+			},
 			{
 				"doctype": "QC Weight Check",
 				"payload": {"nominal_weight": 40, "samples": [{"sample_no": 1, "gross_weight": 40.6, "status": "Pass"}]},
@@ -1707,6 +1929,8 @@ class TestPackagingAndWeightForm(unittest.TestCase):
 			self.assertEqual({k: data[k] for k in self.DETAILS}, self.DETAILS)
 		self.assertEqual(packaging["remarks"], "Film changed")
 		self.assertNotIn("remarks", weight)
+		self.assertEqual((packaging["qty_wasted"], packaging["carton_boxes_qty_wasted"]), (0.8, 2))
+		self.assertNotIn("carton_boxes_qty_wasted", weight)
 		self.assertNotIn("nominal_weight", packaging)
 		docs["QC Weight Check"].append.assert_called_once_with("samples", {"sample_no": 1, "gross_weight": 40.6, "status": "Pass"})
 		docs["QC Packaging Check"].append.assert_not_called()
@@ -1748,6 +1972,23 @@ class TestPackagingAndWeightForm(unittest.TestCase):
 
 		self.assertEqual(calls, ["insert QCG"])
 		db.savepoint.assert_called_once_with("create_qc_records")
+		db.rollback.assert_called_once_with(save_point="create_qc_records")
+
+	@patch("frappe.get_doc")
+	@patch("frappe.get_meta")
+	def test_a_page_from_before_the_carton_boxes_keeps_neither(self, get_meta, get_doc):
+		# the Carton Boxes Qty Wasted is required since 2026-12: a form loaded
+		# before sends the packaging check without it, and does not show it
+		get_meta.side_effect = self._metas
+		_docs, calls = self._docs(get_doc)
+		records = self._records()
+		del records[0]["payload"]["carton_boxes_qty_wasted"]
+
+		with patch.object(frappe.local, "db", MagicMock()) as db:
+			with self.assertRaisesRegex(frappe.ValidationError, "This page is out of date"):
+				qh.create_qc_records(details=self.DETAILS, records=records, submit=1)
+
+		self.assertEqual(calls, [])
 		db.rollback.assert_called_once_with(save_point="create_qc_records")
 
 	@patch("frappe.get_doc")
@@ -1832,7 +2073,8 @@ class TestPackagingAndWeightForm(unittest.TestCase):
 
 	def test_a_zero_survives_the_dialog(self):
 		# a dialog draws a field it has no document for as `value || null`: a
-		# Qty Wasted of 0 is read once, and drawn again where it would be lost
+		# Packing Film (or Carton Boxes) Qty Wasted of 0 is read once, and
+		# drawn again where it would be lost
 		script = self._script()
 		self.assertIn("primary_action: (values) => this.handle_combined_save(dialog, records, false, values),", script)
 		self.assertIn("primary_action: (values) => this.handle_dialog_save(dialog, doctype, false, values),", script)

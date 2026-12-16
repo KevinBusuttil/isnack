@@ -18,6 +18,7 @@
   "remarks",
   "amended_from",
   "product_item",
+  "product_material_qty_wasted",
   "product_name",
   "puffs_readings",
   "avg_moisture_corn_content",
@@ -113,6 +114,12 @@
    "fieldtype": "Link",
    "label": "Product Item",
    "options": "Item"
+  },
+  {
+   "fieldname": "product_material_qty_wasted",
+   "fieldtype": "Float",
+   "label": "Product Material Qty Wasted (Kg)",
+   "reqd": 1
   },
   {
    "fieldname": "product_name",
@@ -239,7 +246,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-24 20:00:00.000000",
+ "modified": "2026-12-16 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Isnack",
  "name": "QC Puffs Extruder Record",

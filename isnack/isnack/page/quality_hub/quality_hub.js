@@ -101,6 +101,7 @@ isnack.quality_hub.DIALOG_RECORD_CONFIG = {
             // ── Section: Product & Outcome ───────────────────────────────────
             { fieldname: "sb_product", fieldtype: "Section Break", label: __("Product & Outcome") },
             { fieldname: "product_item", fieldtype: "Link", label: __("Product Item"), options: "Item" },
+            { fieldname: "product_material_qty_wasted", fieldtype: "Float", label: __("Product Material Qty Wasted (Kg)"), reqd: 1 },
             { fieldname: "cb_product", fieldtype: "Column Break" },
             { fieldname: "overall_status", fieldtype: "Select", label: __("Overall Status"), options: "\nPass\nFail" },
             { fieldname: "remarks", fieldtype: "Small Text", label: __("Remarks") },
@@ -150,6 +151,7 @@ isnack.quality_hub.DIALOG_RECORD_CONFIG = {
             // ── Section: Product & Outcome ───────────────────────────────────
             { fieldname: "sb_product", fieldtype: "Section Break", label: __("Product & Outcome") },
             { fieldname: "product_item", fieldtype: "Link", label: __("Product Item"), options: "Item" },
+            { fieldname: "product_material_qty_wasted", fieldtype: "Float", label: __("Product Material Qty Wasted (Kg)"), reqd: 1 },
             { fieldname: "cb_product", fieldtype: "Column Break" },
             { fieldname: "overall_status", fieldtype: "Select", label: __("Overall Status"), options: "\nPass\nFail" },
             { fieldname: "remarks", fieldtype: "Small Text", label: __("Remarks") },
@@ -182,6 +184,7 @@ isnack.quality_hub.DIALOG_RECORD_CONFIG = {
             // ── Section: Product & Outcome ───────────────────────────────────
             { fieldname: "sb_product", fieldtype: "Section Break", label: __("Product & Outcome") },
             { fieldname: "product_item", fieldtype: "Link", label: __("Product Item"), options: "Item" },
+            { fieldname: "product_material_qty_wasted", fieldtype: "Float", label: __("Product Material Qty Wasted (Kg)"), reqd: 1 },
             { fieldname: "cb_product", fieldtype: "Column Break" },
             { fieldname: "overall_status", fieldtype: "Select", label: __("Overall Status"), options: "\nPass\nFail" },
             { fieldname: "remarks", fieldtype: "Small Text", label: __("Remarks") },
@@ -264,7 +267,10 @@ isnack.quality_hub.DIALOG_RECORD_CONFIG = {
             { fieldname: "artwork_matches", fieldtype: "Check", label: __("Artwork Matches") },
             // ── Section: Usage & Outcome ─────────────────────────────────────
             { fieldname: "sb_usage", fieldtype: "Section Break", label: __("Usage & Outcome") },
-            { fieldname: "qty_wasted", fieldtype: "Float", label: __("Qty Wasted"), reqd: 1 },
+            // the film wasted, in kg (Qty Wasted until 2026-12), and the carton
+            // boxes wasted, whole boxes
+            { fieldname: "qty_wasted", fieldtype: "Float", label: __("Packing Film Qty Wasted (Kg)"), reqd: 1 },
+            { fieldname: "carton_boxes_qty_wasted", fieldtype: "Int", label: __("Carton Boxes Qty Wasted (Units)"), reqd: 1 },
             // worked out from the four checks, not entered (setup_computed_fields)
             {
                 fieldname: "overall_status",
@@ -369,7 +375,7 @@ isnack.quality_hub.PACKAGING_AND_WEIGHT = {
                     label: __("Packaging Check (QCG)"),
                     description: __("Before starting production and after each change of product: confirm the correct packaging material and label are in use, and the line has been cleared of the previous product's packaging."),
                 },
-                // Qty Wasted and Remarks, in the same section
+                // the packing film and carton boxes wasted and Remarks, in the same section
                 sb_usage: { label: "" },
             },
         },

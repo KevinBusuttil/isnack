@@ -13,7 +13,9 @@ RETIRED_FIELDS = ("film_type", "film_batch", "qty_issued", "qty_used", "qty_retu
 
 # The checks made before that keep them (earlier_layout) show them, with the
 # variance worked out from them, in their Earlier Layout section. A check made
-# since records neither, only the Qty Wasted.
+# since records neither, only what was wasted: the Packing Film Qty Wasted
+# (qty_wasted, the Qty Wasted of the earlier layout's reconciliation) and,
+# since 2026-12, the Carton Boxes Qty Wasted.
 EARLIER_FIELDS = RETIRED_FIELDS + ("variance", "variance_acceptable")
 
 # What a check made since judges the packaging on (2026-11): its Overall Status
