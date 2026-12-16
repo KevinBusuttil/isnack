@@ -720,7 +720,7 @@ isnack.quality_hub.QualityHub = class {
             primary_action_label: __("Save Draft"),
             primary_action: (values) => this.handle_dialog_save(dialog, doctype, false, values),
         });
-        this.keep_required_zeros(dialog);
+        this.keep_required_numbers(dialog);
 
         dialog.__config = config;
         // per table, its rows as the user edits them
@@ -942,7 +942,7 @@ isnack.quality_hub.QualityHub = class {
             primary_action_label: __("Save Draft"),
             primary_action: (values) => this.handle_combined_save(dialog, records, false, values),
         });
-        this.keep_required_zeros(dialog);
+        this.keep_required_numbers(dialog);
         dialog.__child_rows = {};
         records.forEach((record) => {
             this.child_tables(record.config).forEach((table) => {
@@ -1024,7 +1024,7 @@ isnack.quality_hub.QualityHub = class {
      *  so a 0 entered in it is lost: when its property changes, and when
      *  get_values reads it while it is required (a dialog redraws a required
      *  field without a value as it reads it, and 0 counts as none there; see
-     *  keep_required_zeros). */
+     *  keep_required_numbers). */
     set_dialog_df_property(dialog, fieldname, prop, value) {
         const field = dialog.get_field(fieldname);
         const kept = field.get_value ? field.get_value() : null;
@@ -1032,26 +1032,33 @@ isnack.quality_hub.QualityHub = class {
         if (kept === 0) field.set_input(0);
     }
 
-    /** Draw a required field's 0 again after each read of the dialog's
-     *  values, a refused read too: get_values redraws a required field
-     *  holding 0 as empty, so a save refused for another field (no Shift,
-     *  say) would lose a waste figure of 0 and then ask for it. Wraps the
-     *  dialog's own get_values, which its Save Draft button calls too. */
-    keep_required_zeros(dialog) {
+    /** Draw again, after each read of the dialog's values (a refused read
+     *  too), the number each required field held: get_values redraws a
+     *  required field as empty when what its box holds is not yet its value,
+     *  a 0 (which counts as none there) or a figure typed and saved with
+     *  Enter (Frappe saves on the keypress, before the box's change event).
+     *  A save refused for another field (no Shift, say) would otherwise lose
+     *  the waste figure and then ask for it. Wraps the dialog's own
+     *  get_values, which its Save Draft button and Enter call too. */
+    keep_required_numbers(dialog) {
         const get_values = dialog.get_values.bind(dialog);
         dialog.get_values = (...args) => {
-            const zeros = Object.values(dialog.fields_dict).filter(
-                (field) => field.df.reqd && field.get_value && field.set_input && field.get_value() === 0
-            );
+            const held = Object.values(dialog.fields_dict)
+                .filter((field) => field.df.reqd && field.get_value && field.set_input)
+                .map((field) => [field, field.get_value()])
+                .filter(([, value]) => Number.isFinite(value));
             const values = get_values(...args);
-            zeros.forEach((field) => field.set_input(0));
+            held.forEach(([field, value]) => {
+                if (field.value !== value) field.set_input(value);
+            });
             return values;
         };
     }
 
     /** The dialog's values, once: those its primary button already read, or
-     *  read now. A required 0 stays drawn either way (keep_required_zeros), so
-     *  a save refused with a message can be made again as it is. */
+     *  read now. A required field's number stays drawn either way
+     *  (keep_required_numbers), so a save refused with a message can be made
+     *  again as it is. */
     read_dialog_values(dialog, values) {
         return values || dialog.get_values();
     }

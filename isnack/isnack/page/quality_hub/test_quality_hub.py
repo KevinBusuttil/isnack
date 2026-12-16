@@ -702,14 +702,16 @@ class TestProductMaterialWasted(unittest.TestCase):
 		self.assertEqual(script.count(self.WASTED), 3)
 
 
-class TestRequiredZerosKept(unittest.TestCase):
-	"""A 0 typed in a required number field (a waste figure, 2026-12) stays in
-	its box when a save is refused for another field. Frappe's get_values
-	redraws a required field holding 0 as empty as it reads the dialog, read
-	or refused, and the Hub drew the 0 again only after a read that worked:
-	a save refused for the Shift then asked for the waste figure too.
-	keep_required_zeros draws it again after every read; both New dialogs
-	set it up."""
+class TestRequiredNumbersKept(unittest.TestCase):
+	"""A figure typed in a required number field (a waste figure, 2026-12)
+	stays in its box when a save is refused for another field. Frappe's
+	get_values redraws a required field as empty, read or refused, when its
+	value is none yet: a 0 (which counts as none there), or a figure typed
+	and saved with Enter (Frappe saves on the keypress, before the box's
+	change event). The Hub drew a 0 again only after a read that worked, so a
+	save refused for the Shift then asked for the waste figure too.
+	keep_required_numbers draws the number again after every read; both New
+	dialogs set it up."""
 
 	def setUp(self):
 		with open(os.path.join(os.path.dirname(__file__), "quality_hub.js")) as fh:
@@ -725,14 +727,17 @@ class TestRequiredZerosKept(unittest.TestCase):
 			("open_packaging_and_weight()", "this.handle_combined_save(dialog, records, false, values),\n        });\n"),
 		):
 			# as soon as the dialog is made, before anything reads it
-			self.assertIn(f"{made}        this.keep_required_zeros(dialog);\n", self._method(method), method)
+			self.assertIn(f"{made}        this.keep_required_numbers(dialog);\n", self._method(method), method)
 
 	@unittest.skipUnless(shutil.which("node"), "needs node to run the dialog's code")
-	def test_a_zero_stays_when_a_save_is_refused(self):
+	def test_the_figures_stay_when_a_save_is_refused(self):
 		# Frappe 15's FieldGroup.get_values (field_group.js), as far as it
-		# matters here: a required field empty refuses the read, and each
-		# required field without a value, a 0 among them, is redrawn as a
-		# control with no document redraws (base_input.js: `value || null`)
+		# matters here: a required field empty refuses the read (unless told
+		# to ignore it), and each required field without a value, a 0 among
+		# them, is redrawn as a control with no document redraws
+		# (base_input.js: `value || null`). A control's box (what get_value
+		# reads) and its value differ until its change event: a figure typed
+		# and saved with Enter is in the box, not yet the value
 		script = (
 			"const is_null = (v) => v === null || v === undefined || v === '';\n"
 			"const msgs = [];\n"
@@ -751,41 +756,52 @@ class TestRequiredZerosKept(unittest.TestCase):
 			"  if (errors.length && !ignore_errors) { msgs.push(errors); return null; }\n"
 			"  return ret;\n"
 			"}\n"
-			"const control = (df, value) => ({df, value, box: value,\n"
+			"const control = (df, value, box = value) => ({df, value, box,\n"
 			"  get_value() { return is_null(this.box) ? null : this.box; },\n"
 			"  set_input(v) { this.value = v; this.box = v; },\n"
 			"  refresh_input() { this.set_input(this.value || null); }});\n"
-			"// a Process dialog: the Shift forgotten, the waste figure 0\n"
+			"// the Packaging and Weight form, the Shift forgotten: the film's 0 typed\n"
+			"// and its box left (saved), the carton boxes' 0 and the nominal weight's\n"
+			"// 50 typed and saved with Enter (in the box only), a Remarks not required\n"
+			"const FIGURES = ['qty_wasted', 'carton_boxes_qty_wasted', 'nominal_weight'];\n"
 			"const make_dialog = () => ({is_dialog: true, get_values, fields_dict: {\n"
 			"  shift: control({fieldname: 'shift', label: 'Shift', reqd: 1}, null),\n"
-			"  product_material_qty_wasted: control({fieldname: 'product_material_qty_wasted',\n"
-			"    label: 'Product Material Qty Wasted (Kg)', reqd: 1}, 0),\n"
+			"  qty_wasted: control({fieldname: 'qty_wasted', label: 'Packing Film Qty Wasted (Kg)', reqd: 1}, 0),\n"
+			"  carton_boxes_qty_wasted: control({fieldname: 'carton_boxes_qty_wasted',\n"
+			"    label: 'Carton Boxes Qty Wasted (Units)', reqd: 1}, null, 0),\n"
+			"  nominal_weight: control({fieldname: 'nominal_weight', label: 'Nominal Weight (g)', reqd: 1}, null, 50),\n"
+			"  remarks: control({fieldname: 'remarks', label: 'Remarks'}, null),\n"
 			"}});\n"
-			f"class Hub {{\n{self._method('keep_required_zeros(dialog)')}\n"
+			f"class Hub {{\n{self._method('keep_required_numbers(dialog)')}\n"
 			f"{self._method('read_dialog_values(dialog, values)')}\n}}\n"
 			"const hub = new Hub();\n"
-			"const box = (dialog) => dialog.fields_dict.product_material_qty_wasted.box;\n"
+			"const shown = (dialog) => FIGURES.map((f) => dialog.fields_dict[f].box);\n"
+			"const held = (dialog) => FIGURES.map((f) => dialog.fields_dict[f].value);\n"
 			"const out = {};\n"
-			"// as Frappe leaves a dialog: the refused read empties the box\n"
+			"// as Frappe leaves a dialog: the refused read empties the three boxes\n"
 			"const bare = make_dialog();\n"
-			"out.bare = [bare.get_values(), box(bare)];\n"
-			"// Save Draft: Frappe's button calls dialog.get_values(), refused for the Shift alone\n"
+			"out.bare = [bare.get_values(), shown(bare)];\n"
+			"// Save Draft (Frappe's button, and Enter, call dialog.get_values()): refused for the Shift alone\n"
 			"const dialog = make_dialog();\n"
-			"hub.keep_required_zeros(dialog);\n"
-			"out.refused = [dialog.get_values(), box(dialog)];\n"
-			"// the Shift picked, Save & Submit sends the 0, and the box still shows it\n"
+			"hub.keep_required_numbers(dialog);\n"
+			"out.refused = [dialog.get_values(), shown(dialog), held(dialog)];\n"
+			"// a read told to ignore what is missing still reads (the arguments go through)\n"
+			"out.ignoring = dialog.get_values(true);\n"
+			"// the Shift picked, Save & Submit sends the three figures, and the boxes still show them\n"
 			"dialog.fields_dict.shift.set_input('Morning');\n"
-			"out.saved = [hub.read_dialog_values(dialog), box(dialog)];\n"
+			"out.saved = [hub.read_dialog_values(dialog), shown(dialog)];\n"
 			"out.msgs = msgs;\n"
 			"console.log(JSON.stringify(out));\n"
 		)
 		out = json.loads(subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True).stdout)
+		figures = {"qty_wasted": 0, "carton_boxes_qty_wasted": 0, "nominal_weight": 50}
 		self.assertEqual(
 			out,
 			{
-				"bare": [None, None],
-				"refused": [None, 0],
-				"saved": [{"shift": "Morning", "product_material_qty_wasted": 0}, 0],
+				"bare": [None, [None, None, None]],
+				"refused": [None, [0, 0, 50], [0, 0, 50]],
+				"ignoring": figures,
+				"saved": [{"shift": "Morning", **figures}, [0, 0, 50]],
 				"msgs": [["Shift"], ["Shift"]],
 			},
 		)
